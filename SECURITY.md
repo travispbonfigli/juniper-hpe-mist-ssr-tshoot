@@ -13,7 +13,8 @@
   `CREDENTIAL`, `AUTH_KEY` or `PSK` are masked in every report and export, and are never searched by IP.
   This is a name-based safeguard, not a complete data-loss-prevention control.
 - **Exports.** Files are only written when the operator chooses option `E`. Existing files are never
-  overwritten, and CSV cells that could run as spreadsheet formulas are neutralized.
+  overwritten, and CSV cells that could run as spreadsheet formulas (starting with `=`, `+`, `-`, `@`, a tab
+  or a carriage return) are neutralized.
 
 ## Recommended use
 

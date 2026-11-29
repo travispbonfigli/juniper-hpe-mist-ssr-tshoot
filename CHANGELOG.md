@@ -4,11 +4,12 @@ All notable changes to the Juniper Mist SSR Troubleshooting Toolkit are recorded
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow the
 `VERSION` constant in the script.
 
-## [Unreleased]
+## [3.0.2] - 2026-11-29
 
-### Security
-- CSV export: cells that begin with a tab or carriage return are now also prefixed with an apostrophe, so
-  spreadsheet tools cannot read them as formulas.
+### Fixed
+- CSV export: cells that start with a tab or a carriage return are now neutralized as well as cells that
+  start with `=`, `+`, `-` or `@`.
+- CI: the test matrix runs on Ubuntu 24.04, so the Python 3.9 job runs again.
 
 ## [3.0.1] - 2026-11-29
 

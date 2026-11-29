@@ -5,7 +5,7 @@
  JUNIPER MIST SSR - NOC TROUBLESHOOTING TOOLKIT
 ==========================================================================
  File           : template_ops_mist_ssr_tshoot_v3.0.py
- Version        : 3.0.1
+ Version        : 3.0.2
  Author         : Travis Bonfigli
  Last Updated   : 2026-11-29
  Audience       : Tier 1 NOC / Network Operations
@@ -208,7 +208,8 @@ SECURITY AND ACCURACY NOTES
     - Sensitive variable detection uses keywords, not a comprehensive DLP
       policy. Review reports and exports before sharing; they can contain
       internal IP addresses.
-    - CSV exports neutralize spreadsheet formulas (cells starting = + - @).
+    - CSV exports neutralize spreadsheet formulas (cells starting with
+      = + - @, a tab or a carriage return).
     - Connection state is derived from Mist status fields; UNKNOWN means
       insufficient information, not necessarily a disconnected router.
     - Reports reflect data returned by the Mist API at query time.
@@ -241,6 +242,12 @@ MAINTENANCE GUIDANCE
     below and update VERSION in Section B.
 
 CHANGELOG
+    3.0.2  2026-11-29  Travis Bonfigli
+         - CSV export: cells starting with a tab or a carriage return are
+           now neutralized too, alongside = + - @.
+         - CI: test matrix pinned to Ubuntu 24.04 so the Python 3.9 job
+           runs again.
+
     3.0.1  2026-11-29  Travis Bonfigli
          Hardening release. No change to reports for normal Mist data.
          - Every option now copes with unexpected API data (a site settings
@@ -344,7 +351,7 @@ except ImportError:
 # table formatting helpers, and record_result() which stores the last
 # report for export.
 # ----------------------------------------------------------------------------
-VERSION = '3.0.1'
+VERSION = '3.0.2'
 SENSITIVE = ('PASSWORD', 'PASSWD', 'SECRET', 'TOKEN', 'PRIVATE', 'API_KEY', 'CREDENTIAL', 'AUTH_KEY', 'PSK')
 
 
