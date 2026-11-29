@@ -307,6 +307,54 @@ class Export(unittest.TestCase):
             self.assertEqual(f(text), '' if text is None else text)
 
 
+class RateLimit(unittest.TestCase):
+    """HTTP 429 waits for Mist's Retry-After (1 to 30 s), else the 1/2/4 s backoff."""
+
+    def waits_for(self, headers_list, final=200):
+        class R(object):
+            def __init__(self, code, headers):
+                self.status_code, self.headers = code, headers
+
+            def json(self):
+                return {'ok': True}
+        replies = [R(429, h) for h in headers_list] + [R(final, {})]
+        waits, out = [], io.StringIO()
+        with mock.patch.object(requests.Session, 'get', lambda s, url, **kw: replies.pop(0)), \
+                mock.patch.object(NEW_MOD.time, 'sleep', waits.append), \
+                mock.patch.object(NEW_MOD.time, 'time', lambda: M.NOW), \
+                contextlib.redirect_stdout(out):
+            client = NEW_MOD.MistClient('https://api.mist.com', M.ORG, M.TOKEN)
+            try:
+                result = client.get('/api/v1/self')
+            except RuntimeError as exc:
+                result = exc
+        return waits, out.getvalue(), result
+
+    def test_retry_after_values(self):
+        import email.utils
+        later = email.utils.formatdate(M.NOW + 7, usegmt=True)
+        for header, expected in (({'Retry-After': '3'}, 3), ({'Retry-After': '120'}, 30),
+                                 ({'Retry-After': '0'}, 1), ({'Retry-After': 'abc'}, 1),
+                                 ({'Retry-After': '-5'}, 1), ({}, 1), (None, 1),
+                                 ({'Retry-After': later}, 7)):
+            with self.subTest(header=header):
+                waits, out, result = self.waits_for([header])
+                self.assertEqual(waits, [expected])
+                self.assertEqual(result, {'ok': True})
+                self.assertEqual('waiting' in out, expected > 5)
+
+    def test_fallback_backoff_and_attempt_limit(self):
+        waits, _, result = self.waits_for([{}, {'Retry-After': 'x'}, {}], final=429)
+        self.assertEqual(waits, [1, 2, 4])
+        self.assertIsInstance(result, RuntimeError)
+        self.assertIn('HTTP 429', str(result))
+
+    def test_long_wait_message(self):
+        waits, out, _ = self.waits_for([{'Retry-After': '12'}])
+        self.assertEqual(waits, [12])
+        self.assertIn('Mist rate limit reached; waiting 12s ...', out)
+
+
 class MainMenu(unittest.TestCase):
     def test_menu_dispatch(self):
         api = M.MockMist()

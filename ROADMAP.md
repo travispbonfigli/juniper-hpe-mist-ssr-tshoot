@@ -22,7 +22,7 @@ Size: **S** = under an hour, **M** = a few hours, **L** = a day or more.
 
 No new menu options, and reports stay the same for normal data.
 
-- [ ] **Honor Mist rate-limit waits (S).** On HTTP 429, wait for the `Retry-After` time Mist sends (capped at 30 s)
+- [x] **Honor Mist rate-limit waits (S).** *(3.0.3)* On HTTP 429, wait for the `Retry-After` time Mist sends (capped at 30 s)
   instead of the fixed 1 / 2 / 4 s backoff.
 - [ ] **Retry dropped connections (S).** Retry a connection error or timeout once, as is already done for 5xx.
 - [ ] **API call counter (S).** Print `API CALLS: n` in each report footer, and warn when one run would use a large

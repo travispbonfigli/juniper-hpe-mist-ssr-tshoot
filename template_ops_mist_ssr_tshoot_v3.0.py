@@ -242,6 +242,12 @@ MAINTENANCE GUIDANCE
     below and update VERSION in Section B.
 
 CHANGELOG
+    Unreleased
+         - HTTP 429 (rate limit): the retry now waits the time Mist asks for
+           in Retry-After (1 to 30 seconds) instead of the fixed 1/2/4 s
+           backoff. A wait over 5 seconds prints one line so the pause is
+           not mistaken for a hang.
+
     3.0.2  2026-11-29  Travis Bonfigli
          - CSV export: cells starting with a tab or a carriage return are
            now neutralized too, alongside = + - @.
@@ -321,6 +327,7 @@ import os
 import sys
 import time
 import csv
+import email.utils
 import getpass
 import io
 import ipaddress
@@ -558,6 +565,25 @@ def local_zone():
 # No other HTTP verb is used anywhere, which is what keeps the tool
 # read-only. Keep all future API access inside these three methods.
 # ----------------------------------------------------------------------------
+def retry_wait(response, default):
+    """Return the seconds to wait after an HTTP 429 from Mist.
+
+    Mist sends a Retry-After header with a rate-limit response: a whole
+    number of seconds, or (rarely) an HTTP date. That wait is used, kept
+    between 1 and 30 seconds so one menu option never stalls for long.
+    A missing or unreadable header falls back to the normal backoff."""
+    headers = getattr(response, 'headers', None) or {}
+    value = str(headers.get('Retry-After') or '').strip()
+    if value.isdigit():
+        seconds = int(value)
+    else:
+        parsed = email.utils.parsedate_tz(value) if value else None
+        if parsed is None:
+            return default
+        seconds = int(email.utils.mktime_tz(parsed) - time.time() + 0.999)
+    return max(1, min(seconds, 30))
+
+
 class MistClient(object):
     """Authenticated, read-only client for the Juniper Mist REST API.
 
@@ -594,7 +620,8 @@ class MistClient(object):
 
         The request has a 30-second timeout, verifies TLS certificates and
         refuses redirects. Retry up to three times after the first attempt
-        for HTTP 429 and selected transient 5xx responses, with backoff.
+        for HTTP 429 and selected transient 5xx responses, with backoff. On
+        429 the wait Mist asks for (Retry-After) is used; see retry_wait().
         Raise a RuntimeError for unsuccessful HTTP responses; return JSON
         for successful responses. Never perform write operations here."""
         # Up to 4 attempts in total: the first request plus 3 retries.
@@ -602,9 +629,14 @@ class MistClient(object):
         for attempt in range(4):
             response = self.session.get(url, params=params, timeout=30, verify=True, allow_redirects=False)
             # 429 = Mist rate limit; 5xx = transient cloud error. Back off for
-            # 1, 2 then 4 seconds before trying again.
+            # 1, 2 then 4 seconds (or, on 429, the Retry-After wait) and retry.
             if response.status_code in (429, 500, 502, 503, 504) and attempt < 3:
-                time.sleep(min(2 ** attempt, 8))
+                wait = min(2 ** attempt, 8)
+                if response.status_code == 429:
+                    wait = retry_wait(response, wait)
+                    if wait > 5:
+                        print(' Mist rate limit reached; waiting {}s ...'.format(wait))
+                time.sleep(wait)
                 continue
             # Any other non-2xx status stops here. Common causes for operators:
             #   401 = token invalid or expired, 403 = token lacks privilege for

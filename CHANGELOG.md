@@ -4,6 +4,14 @@ All notable changes to the Juniper Mist SSR Troubleshooting Toolkit are recorded
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow the
 `VERSION` constant in the script.
 
+## [Unreleased]
+
+### Changed
+- HTTP 429 (rate limit): retries now wait for the time Mist sends in `Retry-After` (whole seconds or an HTTP
+  date, kept between 1 and 30 seconds) instead of the fixed 1 / 2 / 4 s backoff, which stays the fallback when
+  the header is missing or unreadable. A wait over 5 seconds prints one line so the pause is not mistaken for
+  a hang.
+
 ## [3.0.2] - 2026-11-29
 
 ### Fixed
