@@ -252,6 +252,8 @@ CHANGELOG
          - Options 4 to 8 end with "API CALLS: n" (requests sent, retries
            included) and a note when one run uses 20% or more of Mist's
            5,000 calls per hour. Options 1 to 3 are unchanged.
+         - Site settings are kept in memory for 5 minutes, so options 1, 2,
+           3 and 8 run again quickly within a session. Output is unchanged.
 
     3.0.2  2026-11-29  Travis Bonfigli
          - CSV export: cells starting with a tab or a carriage return are
@@ -331,6 +333,7 @@ CHANGELOG
 import os
 import sys
 import time
+import copy
 import csv
 import email.utils
 import getpass
@@ -1060,14 +1063,29 @@ def norm_mac(value):
     return text if re.fullmatch(r'[0-9a-f]{12}', text) else ''
 
 
+# Site settings are kept in memory (never on disk) for this many seconds, so
+# options 1, 2, 3 and 8 run again within a menu session without re-reading
+# every site. Errors and rejected responses are never cached.
+SETTINGS_CACHE_SECONDS = 300
+
+
 def site_settings(client, site_id):
     """GET one site's settings and confirm Mist returned a JSON object.
 
-    Raises ValueError (handled per site by every caller) when the response
-    is not an object, so one bad site never stops a whole scan."""
+    A copy of a good response is reused for SETTINGS_CACHE_SECONDS, keyed
+    by site ID, in client.settings_cache. Raises ValueError (handled per
+    site by every caller) when the response is not an object, so one bad
+    site never stops a whole scan."""
+    cache = client.__dict__.setdefault('settings_cache', {})
+    key = str(site_id)
+    hit = cache.get(key)
+    if hit and 0 <= time.time() - hit[0] < SETTINGS_CACHE_SECONDS:
+        return copy.deepcopy(hit[1])
     settings = client.get('/api/v1/sites/{}/setting'.format(site_id)) or {}
     if not isinstance(settings, dict):
+        cache.pop(key, None)
         raise ValueError('Unexpected site settings structure')
+    cache[key] = (time.time(), copy.deepcopy(settings))
     return settings
 
 

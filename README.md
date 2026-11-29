@@ -205,6 +205,9 @@ Options 4 to 8 end with `API CALLS: n`, the number of requests that run sent (re
 uses 1,000 calls or more (20% of Mist's default limit of 5,000 calls per hour), a note says so, so large
 org-wide scans can be spaced out.
 
+Site settings (`/setting`) are kept in memory for 5 minutes, so running options 1, 2, 3 or 8 again in the same
+session does not re-read every site. Nothing is written to disk, and failed reads are never kept.
+
 ## Config drift baselines
 
 Option 8 compares site variables against either a known-good **reference site** or a **baseline JSON file**.

@@ -402,6 +402,62 @@ class NetworkRetry(unittest.TestCase):
                 self.assertEqual((len(calls), waits), (1, []))
 
 
+class SettingsCache(unittest.TestCase):
+    """Site settings are reused for 5 minutes; errors are never cached."""
+
+    def session(self, steps, api):
+        """Run (function, inputs, clock) steps on ONE client; return outputs and /setting calls."""
+        clock = {'now': M.NOW}
+        results = []
+        with mock.patch.object(requests.Session, 'get', lambda s, url, **kw: api(s, url, **kw)), \
+                mock.patch.object(NEW_MOD.time, 'time', lambda: clock['now']), \
+                mock.patch.object(NEW_MOD.time, 'sleep', lambda s: None):
+            client = NEW_MOD.MistClient('https://api.mist.com', M.ORG, M.TOKEN)
+            for func, inputs, offset in steps:
+                clock['now'] = M.NOW + offset
+                feed = iter(inputs + [''] * 5)
+                out = io.StringIO()
+                before = len([c for c in api.calls if c[1].endswith('/setting')])
+                def fake_input(prompt=''):
+                    value = next(feed)
+                    sys.stdout.write(prompt + value + '\n')
+                    return value
+                with mock.patch.object(builtins, 'input', fake_input), contextlib.redirect_stdout(out):
+                    getattr(NEW_MOD, func)(client)
+                after = len([c for c in api.calls if c[1].endswith('/setting')])
+                results.append((out.getvalue(), after - before))
+        return results
+
+    def test_reuse_and_expiry(self):
+        api = M.MockMist()
+        (o1, n1), (o2, n2), (o3, n3), (o4, n4) = self.session(
+            [('variable_lookup', ['SITE_CODE'], 0), ('variable_lookup', ['SITE_CODE'], 60),
+             ('config_drift_check', ['1', '1', 'ALL'], 120),
+             ('variable_lookup', ['SITE_CODE'], 60 + NEW_MOD.SETTINGS_CACHE_SECONDS + 1)], api)
+        self.assertGreater(n1, 0)
+        self.assertEqual((n2, n3), (0, 0))       # within 5 minutes: no new /setting calls
+        self.assertEqual(n4, n1)                 # after expiry: every site read again
+        self.assertEqual(o1, o2)
+        self.assertEqual(o1, o4)
+        first, _ = run(NEW_MOD, 'variable_lookup', ['SITE_CODE'])
+        self.assertEqual(o1, first)              # first run prints exactly what it did before
+
+    def test_errors_not_cached(self):
+        api = M.MockMist(fail_settings={M.S_HQ: 500})
+        (_, n1), (_, n2) = self.session([('variable_lookup', ['SITE_CODE'], 0),
+                                         ('variable_lookup', ['SITE_CODE'], 30)], api)
+        self.assertGreaterEqual(n2, 1)           # the failing site is asked again
+
+    def test_cached_copy_is_independent(self):
+        with mock.patch.object(NEW_MOD.time, 'time', lambda: M.NOW):
+            client = type('C', (), {})()
+            client.get = lambda path: {'vars': {'A': '1'}}
+            first = NEW_MOD.site_settings(client, 's1')
+            first['vars']['A'] = 'changed'
+            client.get = None                    # a cache hit must not call the API
+            self.assertEqual(NEW_MOD.site_settings(client, 's1'), {'vars': {'A': '1'}})
+
+
 class MainMenu(unittest.TestCase):
     def test_menu_dispatch(self):
         api = M.MockMist()

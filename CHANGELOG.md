@@ -17,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - Options 4 to 8 end with `API CALLS: n` (requests sent, retries included), and a note when one run uses 20% or
   more of Mist's default limit of 5,000 calls per hour. Options 1 to 3 are unchanged.
+- Site settings are kept in memory for 5 minutes per site, so options 1, 2, 3 and 8 run again within a session
+  without re-reading every site. Output is unchanged; errors are never cached and nothing is written to disk.
 
 ## [3.0.2] - 2026-11-29
 

@@ -27,7 +27,7 @@ No new menu options, and reports stay the same for normal data.
 - [x] **Retry dropped connections (S).** *(3.0.3)* Retry a connection error or timeout once, as is already done for 5xx.
 - [x] **API call counter (S).** *(3.0.3, options 4 to 8 only)* Print `API CALLS: n` in each report footer, and warn when one run would use a large
   share of the Mist hourly limit.
-- [ ] **Settings cache (M).** Options 1, 2, 3 and 8 fetch site settings one site at a time. Keep one cache per menu
+- [x] **Settings cache (M).** *(3.0.3, 5-minute expiry)* Options 1, 2, 3 and 8 fetch site settings one site at a time. Keep one cache per menu
   session so repeat lookups are instant.
 - [ ] **Sample output refresh (S).** `docs/sample-output` still shows v3.0. Regenerate it and add a test that fails
   when it drifts from real output.
