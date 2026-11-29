@@ -9,8 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - New option `[9] Org-Wide Health Sweep` in the SSR HEALTH AND STATUS group: every site on one screen with SSRs
   connected / assigned, WAN ports down, peer paths down / degraded, unacknowledged critical alarms in the last 24
-  hours, and a verdict (CRITICAL / ATTENTION / OK / NO SSR) using the Option 4 rules. Sorted worst first, then by
-  name, with a count per verdict at the top. Choose all sites or problem sites only; exportable with `[E]`.
+  hours, and a verdict: CRITICAL when an SSR is not connected (as in Option 4), ATTENTION when a WAN port is not
+  up, a peer path is down or degraded, or a critical alarm is open, else OK (or NO SSR). Sorted worst first, then
+  by name, with a count per verdict at the top. Choose all sites or problem sites only; exportable with `[E]`,
+  where each row also carries the reason (for example `1 peer path(s) degraded`).
 - Option 9 uses org-level requests only (sites, gateway inventory, gateway stats, one peer path search and one
   `GET /api/v1/orgs/{org_id}/alarms/search`), so its cost does not grow with the number of sites. It ends with
   the `API CALLS` footer. Options 1 to 3 are unchanged.

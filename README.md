@@ -37,7 +37,7 @@ anything**: every request it makes is an HTTPS `GET`.
 | **5** | Device lookup | Find any SSR by serial, MAC (any format) or hostname, including unassigned inventory |
 | **6** | Alarms and recent events | Unacknowledged alarms by severity and the latest gateway events, for a site or one SSR |
 | **7** | WAN peer path status | UP / DEGRADED / DOWN for every peer path, with latency, loss, jitter and MOS, per site or org-wide |
-| **9** | Org-wide health sweep | Every site on one screen, worst first: SSRs connected, WAN ports down, peer paths down or degraded, critical alarms and a verdict |
+| **9** | Org-wide health sweep | Every site on one screen, worst first: SSRs connected, WAN ports down, peer paths down or degraded and critical alarms. CRITICAL when an SSR is not connected; ATTENTION for any other finding |
 | **8** | Config drift check | Site variables against a reference site or a baseline file: missing, empty, invalid, placeholder values |
 | **E** | Export | Save the last report as CSV or JSON for a ticket |
 
@@ -130,15 +130,19 @@ addresses.
 
 ```text
  ORG-WIDE HEALTH SWEEP | ALL SITES
- SITES: 5  |  CRITICAL: 2  |  ATTENTION: 1  |  OK: 1  |  NO SSR: 1
+ SITES: 5  |  CRITICAL: 2  |  ATTENTION: 2  |  OK: 0  |  NO SSR: 1
 ====================================================================================================
  SITE                                SSRs    WAN DOWN  PATHS DOWN/DEG  CRIT ALARMS  VERDICT
  ---------------------------------------------------------------------------------------------------
  DAL-BRANCH-02                       0/1     2         1 / 0           0            CRITICAL
  DEN-BRANCH-04                       0/1     0         0 / 0           0            CRITICAL
+ ATL-BRANCH-01                       1/1     0         0 / 1           0            ATTENTION
  HQ-DATACENTER                       2/2     1         1 / 1           1            ATTENTION
- ATL-BRANCH-01                       1/1     0         0 / 1           0            OK
  PHX-BRANCH-03                       0/0     0         0 / 0           0            NO SSR
+
+ SSRs = connected / assigned. CRIT ALARMS = unacknowledged critical alarms, last 24h.
+ CRITICAL = an SSR is not connected. ATTENTION = a WAN port is not up, a peer path is
+ down or degraded, or a critical alarm is open. Options 4, 6 and 7 show the detail.
 ```
 </details>
 

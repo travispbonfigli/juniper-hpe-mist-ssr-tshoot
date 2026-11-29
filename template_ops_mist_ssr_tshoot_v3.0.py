@@ -134,7 +134,9 @@ MENU OPTIONS
     [9] ORG-WIDE HEALTH SWEEP
         Every site on one screen, worst first: SSRs connected, WAN ports
         down, peer paths down/degraded, unacknowledged critical alarms in
-        the last 24 hours, and the Option 4 verdict. Choose all sites or
+        the last 24 hours, and a site verdict. CRITICAL = an SSR is not
+        connected; ATTENTION = a WAN port is not up, a peer path is down
+        or degraded, or a critical alarm is open. Choose all sites or
         problem sites only. Uses org-level requests only (five, plus
         extra pages for very large results), however many sites exist.
 
@@ -257,9 +259,12 @@ CHANGELOG
     Unreleased
          - NEW [9] Org-wide health sweep: every site on one screen, worst
            first, with SSRs connected, WAN ports down, peer paths down or
-           degraded, critical alarms (last 24h) and the Option 4 verdict.
-           All sites or problem sites only. Org-level API calls only
-           (five, plus pages for large orgs), never one per site.
+           degraded, critical alarms (last 24h) and a site verdict:
+           CRITICAL when an SSR is not connected, ATTENTION when a WAN
+           port is not up, a peer path is down or degraded, or a critical
+           alarm is open. Export rows carry the reason. All sites or
+           problem sites only. Org-level API calls only (five, plus pages
+           for large orgs), never one per site.
 
     3.0.3  2026-11-29  Travis Bonfigli
          - HTTP 429 (rate limit): the retry now waits the time Mist asks for
@@ -2166,10 +2171,12 @@ def org_health_sweep(client):
        carry status and WAN ports, so no per-site request is needed).
     3. One org peer path search and one org alarm search (last
        SWEEP_ALARM_HOURS hours); both are counted per site.
-    4. Site VERDICT is the worst Option 4 verdict of its SSRs; NO SSR when
-       none is assigned. Sorted worst first, then by name. A site is a
-       problem when its verdict is not OK, or it has a peer path down or
-       degraded, or an unacknowledged critical alarm."""
+    4. Site VERDICT starts as the worst Option 4 verdict of its SSRs, or
+       NO SSR when none is assigned. An OK site becomes ATTENTION when a
+       peer path is down or degraded or a critical alarm is open; CRITICAL
+       stays reserved for SSRs that are not connected. Sorted worst first,
+       then by name. A site is a problem when its verdict is not OK, or
+       (NO SSR sites) it still has a peer path or alarm finding."""
     title_block('OPTION 9 | ORG-WIDE HEALTH SWEEP')
     while True:
         mode = input('Show [A]ll sites or [P]roblem sites only, Q=cancel [A]: ').strip().lower()
@@ -2214,13 +2221,26 @@ def org_health_sweep(client):
         verdict = (min((v for v, _ in verdicts), key=VERDICT_RANK.get) if verdicts else 'NO SSR')
         not_connected = [device_name(d) for d in routers
                          if device_status(d) not in ('CONNECTED', 'ONLINE')]
+        wan_down = sum(n for _, n in verdicts)
+        down = path_counts.get((sid, 'DOWN'), 0)
+        degraded = path_counts.get((sid, 'DEGRADED'), 0)
+        alarms_open = critical.get(sid, 0)
+        if verdict == 'OK' and (down or degraded or alarms_open):
+            verdict = 'ATTENTION'
+        reasons = []
+        if not_connected:
+            reasons.append('{} SSR(s) not connected'.format(len(not_connected)))
+        for count, text in ((wan_down, 'WAN port(s) not up'), (down, 'peer path(s) down'),
+                            (degraded, 'peer path(s) degraded'),
+                            (alarms_open, 'critical alarm(s) open')):
+            if count:
+                reasons.append('{} {}'.format(count, text))
         rows.append({'site': str(site.get('name') or 'UNNAMED SITE').upper(), 'site_id': sid,
                      'ssrs_connected': len(routers) - len(not_connected),
                      'ssrs_total': len(routers),
-                     'wan_ports_down': sum(n for _, n in verdicts),
-                     'paths_down': path_counts.get((sid, 'DOWN'), 0),
-                     'paths_degraded': path_counts.get((sid, 'DEGRADED'), 0),
-                     'critical_alarms': critical.get(sid, 0), 'verdict': verdict,
+                     'wan_ports_down': wan_down, 'paths_down': down,
+                     'paths_degraded': degraded, 'critical_alarms': alarms_open,
+                     'verdict': verdict, 'reason': '; '.join(reasons),
                      'not_connected': ', '.join(sorted(not_connected, key=str.casefold))})
     rows.sort(key=lambda r: (VERDICT_RANK[r['verdict']], r['site'].casefold(), r['site_id']))
     counts = {}
@@ -2248,10 +2268,10 @@ def org_health_sweep(client):
                     [(r['site'], '{}/{}'.format(r['ssrs_connected'], r['ssrs_total']),
                       r['wan_ports_down'], '{} / {}'.format(r['paths_down'], r['paths_degraded']),
                       r['critical_alarms'], r['verdict']) for r in shown])
-    print('\n SSRs = connected / assigned. VERDICT uses the Option 4 rules: CRITICAL = an SSR is')
-    print(' not connected, ATTENTION = a WAN port is not up. CRIT ALARMS = unacknowledged critical')
-    print(' alarms in the last {}h. Use options 4, 6 and 7 for detail on one site.'.format(
-        SWEEP_ALARM_HOURS))
+    print('\n SSRs = connected / assigned. CRIT ALARMS = unacknowledged critical alarms, last {}h.'
+          .format(SWEEP_ALARM_HOURS))
+    print(' CRITICAL = an SSR is not connected. ATTENTION = a WAN port is not up, a peer path is')
+    print(' down or degraded, or a critical alarm is open. Options 4, 6 and 7 show the detail.')
     if paths_cut or alarms_cut:
         print(' NOTE: Result limit reached; peer path or alarm counts may be incomplete.')
     print('=' * WIDTH)

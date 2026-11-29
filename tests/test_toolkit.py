@@ -246,11 +246,18 @@ class HealthSweep(unittest.TestCase):
     def test_all_sites(self):
         out, api = run(NEW_MOD, 'org_health_sweep', ['a'])
         save('opt9_all', out)
-        self.assertIn('SITES: 5  |  CRITICAL: 2  |  ATTENTION: 1  |  OK: 1  |  NO SSR: 1', out)
+        self.assertIn('SITES: 5  |  CRITICAL: 2  |  ATTENTION: 2  |  OK: 0  |  NO SSR: 1', out)
         names = ('DAL-BRANCH-02', 'DEN-BRANCH-04', 'HQ-DATACENTER', 'ATL-BRANCH-01', 'PHX-BRANCH-03')
         lines = [l.split() for l in out.splitlines() if l.split()[:1] and l.split()[0] in names]
-        self.assertEqual([l[0] for l in lines], ['DAL-BRANCH-02', 'DEN-BRANCH-04', 'HQ-DATACENTER',
-                                                 'ATL-BRANCH-01', 'PHX-BRANCH-03'])
+        self.assertEqual([l[0] for l in lines], ['DAL-BRANCH-02', 'DEN-BRANCH-04', 'ATL-BRANCH-01',
+                                                 'HQ-DATACENTER', 'PHX-BRANCH-03'])
+        atl = [l for l in lines if l[0] == 'ATL-BRANCH-01'][0]
+        self.assertEqual(atl[-1], 'ATTENTION')     # all ports up, but a degraded peer path
+        rows = {r['site']: r for r in NEW_MOD.LAST_RESULT['rows']}
+        self.assertEqual(rows['ATL-BRANCH-01']['reason'], '1 peer path(s) degraded')
+        self.assertEqual(rows['DAL-BRANCH-02']['reason'],
+                         '1 SSR(s) not connected; 2 WAN port(s) not up; 1 peer path(s) down')
+        self.assertEqual(rows['PHX-BRANCH-03']['reason'], '')
         hq = [l for l in lines if l[0] == 'HQ-DATACENTER'][0]
         self.assertEqual(hq[1:], ['2/2', '1', '1', '/', '1', '1', 'ATTENTION'])
         # Org-level requests only: never a per-site call.
@@ -268,7 +275,7 @@ class HealthSweep(unittest.TestCase):
         save('opt9_problems', out)
         self.assertIn('Enter A, P or Q.', out)
         self.assertIn('PROBLEM SITES ONLY', out)
-        self.assertIn('ATL-BRANCH-01', out)        # OK verdict, but a degraded peer path
+        self.assertIn('ATL-BRANCH-01', out)        # degraded peer path -> ATTENTION
         self.assertNotIn('PHX-BRANCH-03', out)     # no SSR, nothing wrong
         self.assertEqual(len(NEW_MOD.LAST_RESULT['rows']), 4)
         out, api = run(NEW_MOD, 'org_health_sweep', ['q'])
@@ -306,6 +313,24 @@ class HealthSweep(unittest.TestCase):
             run(NEW_MOD, 'org_health_sweep', ['a'])
         atl = [r for r in NEW_MOD.LAST_RESULT['rows'] if r['site'] == 'ATL-BRANCH-01'][0]
         self.assertEqual(atl['critical_alarms'], 1)
+
+    def test_alarm_alone_flags_attention_not_critical(self):
+        class NoPaths(M.MockMist):
+            def __call__(self, session, url, params=None, **kw):
+                resp = M.MockMist.__call__(self, session, url, params=params, **kw)
+                data = resp.json()
+                if url.endswith('/vpn_peers/search'):
+                    data.pop('next', None)
+                    data['results'] = []
+                return M.Resp(resp.status_code, data)
+        alarms = {M.S_ATL: [{'id': 'c1', 'type': 't', 'severity': 'critical', 'count': 1,
+                             'acked': False, 'timestamp': M.NOW - 60, 'last_seen': M.NOW - 60}]}
+        with mock.patch.object(M, 'ALARMS', alarms):
+            run(NEW_MOD, 'org_health_sweep', ['a'], NoPaths())
+        rows = {r['site']: r for r in NEW_MOD.LAST_RESULT['rows']}
+        self.assertEqual(rows['ATL-BRANCH-01']['verdict'], 'ATTENTION')
+        self.assertEqual(rows['ATL-BRANCH-01']['reason'], '1 critical alarm(s) open')
+        self.assertEqual(rows['PHX-BRANCH-03']['verdict'], 'NO SSR')
 
 
 class Drift(unittest.TestCase):
