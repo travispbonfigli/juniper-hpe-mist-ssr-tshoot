@@ -36,8 +36,6 @@ No new menu options, and reports stay the same for normal data.
 - [x] **Source tidy-up (S).** *(3.0.3)* Bring the ~65 source lines over 100 characters under 100, with a test that enforces it.
 - [x] **CI tidy-up (S).** *(3.0.3)* Current Node 24 actions (checkout v7, setup-python v7, cache v6; checkout
   v4 still ran on Node 20), pip caching, a `pyflakes` step and a coverage report.
-- [ ] **Export header (S).** Add org ID (never the token), option, run time and tool version to CSV exports as a
-  commented first line, in line with the header JSON exports already have.
 - [x] **Runbook refresh (M).** *(3.0.3)* Rebuild the PDF runbook for 3.0.x: Python 3.6 support, the error safety net, CSV safety
   and current sample output.
 - [x] **Repository polish (S).** *(3.0.3)* Issue templates, a `CONTRIBUTING.md` that states the read-only rule, a CI badge.
@@ -80,6 +78,8 @@ New read-only reports that answer "what changed?" and "is it the WAN or the rout
 ## Not planned
 
 - **Non-interactive command-line flags.** Deliberately left out (decision 2026-11-29). Revisit only on request.
+- **CSV export header.** CSV stays a plain table for Excel; JSON exports carry the run details
+  (decision 2026-11-29).
 - **Anything that writes to Mist** (acknowledging alarms, rebooting devices, changing config). The toolkit is
   read-only by design.
 
