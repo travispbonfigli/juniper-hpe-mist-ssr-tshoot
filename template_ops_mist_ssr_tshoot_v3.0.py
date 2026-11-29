@@ -5,12 +5,13 @@
  JUNIPER MIST SSR - NOC TROUBLESHOOTING TOOLKIT
 ==========================================================================
  File           : template_ops_mist_ssr_tshoot_v3.0.py
- Version        : 3.0
+ Version        : 3.0.1
  Author         : Travis Bonfigli
  Last Updated   : 2026-11-29
  Audience       : Tier 1 NOC / Network Operations
  Platform       : Juniper Mist cloud - Session Smart Router (SSR) WAN Edge
- Requirements   : Python 3.6 or later; third-party package "requests"
+ Requirements   : Python 3.6 or later (tested on 3.6 through 3.13);
+                  third-party package "requests"
  Operating Mode : STRICTLY READ-ONLY (HTTPS GET requests only)
 ==========================================================================
 
@@ -240,6 +241,24 @@ MAINTENANCE GUIDANCE
     below and update VERSION in Section B.
 
 CHANGELOG
+    3.0.1  2026-11-29  Travis Bonfigli
+         Hardening release. No change to reports for normal Mist data.
+         - Every option now copes with unexpected API data (a site settings
+           response that is not an object, list fields returned as other
+           types, non-numeric timestamps). A bad site is reported and the
+           scan continues instead of stopping.
+         - Main menu safety net: any unexpected error prints a one-line
+           message and returns to the menu; it never ends the session with
+           a traceback.
+         - Python 3.6: verified on CPython 3.6.15 with requests 2.27.1 (the
+           last requests release for 3.6). Added a start-up version check,
+           and safe_console() so non-ASCII site or device names print as
+           '?' instead of crashing under a C/POSIX locale.
+         - New helpers: site_settings(), as_list(), as_number(),
+           safe_console().
+         - Robustness tests: HTTP errors on every endpoint and randomized
+           malformed payloads for every option.
+
     3.0  2026-11-29  Travis Bonfigli
          Feature release. Options 1 to 3 are unchanged in behavior and
          output, except that Option 1's invalid-address hint now uses a
@@ -296,11 +315,16 @@ import sys
 import time
 import csv
 import getpass
+import io
 import ipaddress
 import json
 import re
 import textwrap
 from urllib.parse import urlparse
+
+# The toolkit targets Python 3.6 and later (no f-strings, no 3.7+ APIs).
+if sys.version_info < (3, 6):
+    sys.exit('Python 3.6 or later is required (found {}.{}).'.format(*sys.version_info[:2]))
 
 try:
     import requests
@@ -320,7 +344,7 @@ except ImportError:
 # table formatting helpers, and record_result() which stores the last
 # report for export.
 # ----------------------------------------------------------------------------
-VERSION = '3.0'
+VERSION = '3.0.1'
 SENSITIVE = ('PASSWORD', 'PASSWD', 'SECRET', 'TOKEN', 'PRIVATE', 'API_KEY', 'CREDENTIAL', 'AUTH_KEY', 'PSK')
 
 
@@ -470,6 +494,45 @@ def fmt_number(value, suffix='', digits=1):
         return '{:.{}f}{}'.format(float(value), digits, suffix)
     except (TypeError, ValueError):
         return '-'
+
+
+def as_list(value):
+    """Return value as a list: lists unchanged, a string as [string], else [].
+
+    Mist list fields (macs, hostnames, ips) are normally lists; this keeps a
+    missing or unexpected value from breaking a report."""
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value] if isinstance(value, str) and value else []
+
+
+def as_number(value):
+    """Return value as a float for sorting, or 0.0 when it is not numeric."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def safe_console():
+    """Stop non-ASCII text (e.g. a site named "Zurich-Buro" with accents)
+    from crashing the program on Python 3.6.
+
+    Python 3.6 running under a C/POSIX locale (common over SSH and on minimal
+    Linux jump hosts) writes to the terminal as ASCII, and printing any other
+    character raises UnicodeEncodeError. Python 3.7+ corrects this itself.
+    Here stdout keeps its encoding, but characters it cannot show are printed
+    as '?' instead of stopping the report. Nothing changes on a UTF-8
+    terminal."""
+    stream = sys.stdout
+    encoding = (getattr(stream, 'encoding', None) or '').lower().replace('-', '').replace('_', '')
+    if encoding in ('utf8', 'utf16', 'utf32') or not hasattr(stream, 'buffer'):
+        return
+    try:
+        sys.stdout = io.TextIOWrapper(stream.buffer, encoding=stream.encoding,
+                                      errors='replace', line_buffering=True)
+    except (AttributeError, ValueError, LookupError):
+        pass
 
 
 def local_zone():
@@ -723,7 +786,7 @@ def variable_lookup(client):
         site_name = str(site.get('name') or 'UNNAMED SITE')
         progress(index, len(ordered))
         try:
-            settings = client.get('/api/v1/sites/{}/setting'.format(sid)) or {}
+            settings = site_settings(client, sid)
             variables = settings.get('vars') or {}
             if not isinstance(variables, dict):
                 raise ValueError('Unexpected site variables structure')
@@ -933,6 +996,17 @@ def norm_mac(value):
     return text if re.fullmatch(r'[0-9a-f]{12}', text) else ''
 
 
+def site_settings(client, site_id):
+    """GET one site's settings and confirm Mist returned a JSON object.
+
+    Raises ValueError (handled per site by every caller) when the response
+    is not an object, so one bad site never stops a whole scan."""
+    settings = client.get('/api/v1/sites/{}/setting'.format(site_id)) or {}
+    if not isinstance(settings, dict):
+        raise ValueError('Unexpected site settings structure')
+    return settings
+
+
 def load_sites(client):
     """List organization sites sorted by name (ties broken by site ID).
 
@@ -1065,7 +1139,7 @@ def list_all_site_variables(client):
         else:
             print(' SSR: NONE ASSIGNED')
         try:
-            settings = client.get('/api/v1/sites/{}/setting'.format(sid)) or {}
+            settings = site_settings(client, sid)
             variables = settings.get('vars') or {}
             if not isinstance(variables, dict):
                 raise ValueError('Unexpected site variables structure')
@@ -1336,7 +1410,7 @@ def network_lookup(client):
         progress(index, len(ordered))
         sid = str(site['id'])
         try:
-            setting = client.get('/api/v1/sites/{}/setting'.format(sid)) or {}
+            setting = site_settings(client, sid)
         except (RuntimeError, ValueError, requests.RequestException) as exc:
             errors.append('{}: {}'.format(site.get('name') or sid, exc))
             continue
@@ -1457,9 +1531,7 @@ def wan_ports(dev):
             continue
         up = stat.get('up')
         state = 'UP' if up is True else 'DOWN' if up is False else 'UNKNOWN'
-        ips = stat.get('ips') or []
-        if isinstance(ips, str):
-            ips = [ips]
+        ips = as_list(stat.get('ips'))
         rows.append((str(stat.get('port_id') or ifname), str(stat.get('wan_name') or '-'),
                      state, ', '.join(str(ip) for ip in ips) or '-'))
     return rows
@@ -1732,13 +1804,13 @@ def alarms_and_events(client):
     if target:
         wanted_name = device_name(target).casefold()
         alarms = [a for a in alarms
-                  if mac in [norm_mac(m) for m in (a.get('macs') or [])]
-                  or wanted_name in [str(h).casefold() for h in (a.get('hostnames') or [])]]
+                  if mac in [norm_mac(m) for m in as_list(a.get('macs'))]
+                  or wanted_name in [str(h).casefold() for h in as_list(a.get('hostnames'))]]
     active = [a for a in alarms if not a.get('acked')]
     active.sort(key=lambda a: (SEVERITY_ORDER.get(str(a.get('severity') or '').lower(), 9),
-                               -float(a.get('last_seen') or a.get('timestamp') or 0)))
+                               -as_number(a.get('last_seen') or a.get('timestamp'))))
     events = sorted((e for e in events if isinstance(e, dict)),
-                    key=lambda e: -float(e.get('timestamp') or 0))
+                    key=lambda e: -as_number(e.get('timestamp')))
 
     # --- Step 4: print -------------------------------------------------------
     title_block('ALARMS AND EVENTS | {} | {}'.format(site_name, scope),
@@ -1749,8 +1821,8 @@ def alarms_and_events(client):
         print_table([('LAST SEEN', 19), ('SEVERITY', 9), ('ALARM TYPE', 28), ('COUNT', 5), ('DEVICE(S)', None)],
                     [(fmt_time(a.get('last_seen') or a.get('timestamp')),
                       str(a.get('severity') or '-').upper(), a.get('type') or '-', a.get('count') or 1,
-                      ', '.join(str(h) for h in (a.get('hostnames') or [])) or
-                      ', '.join(names.get(norm_mac(m), str(m)) for m in (a.get('macs') or [])) or '-')
+                      ', '.join(str(h) for h in as_list(a.get('hostnames'))) or
+                      ', '.join(names.get(norm_mac(m), str(m)) for m in as_list(a.get('macs'))) or '-')
                      for a in active])
     else:
         print('   None in this window.')
@@ -1773,7 +1845,7 @@ def alarms_and_events(client):
     rows = [{'record': 'alarm', 'site': site_name, 'time': fmt_time(a.get('last_seen') or a.get('timestamp')),
              'severity': str(a.get('severity') or '').upper(), 'type': a.get('type') or '',
              'count': a.get('count') or 1, 'acknowledged': bool(a.get('acked')),
-             'devices': ', '.join(str(h) for h in (a.get('hostnames') or [])), 'detail': ''}
+             'devices': ', '.join(str(h) for h in as_list(a.get('hostnames'))), 'detail': ''}
             for a in alarms]
     rows += [{'record': 'event', 'site': site_name, 'time': fmt_time(e.get('timestamp')), 'severity': '',
               'type': e.get('type') or '', 'count': 1, 'acknowledged': '',
@@ -2006,7 +2078,7 @@ def config_drift_check(client):
         reference = pick_site(ordered, by_site)
         if reference is None:
             return
-        ref_vars = (client.get('/api/v1/sites/{}/setting'.format(reference['id'])) or {}).get('vars') or {}
+        ref_vars = site_settings(client, reference['id']).get('vars') or {}
         if not isinstance(ref_vars, dict) or not ref_vars:
             print(' The reference site has no site variables to compare against.')
             return
@@ -2029,7 +2101,7 @@ def config_drift_check(client):
         progress(index, len(targets))
         name = str(site.get('name') or 'UNNAMED SITE').upper()
         try:
-            variables = (client.get('/api/v1/sites/{}/setting'.format(site['id'])) or {}).get('vars') or {}
+            variables = site_settings(client, site['id']).get('vars') or {}
             if not isinstance(variables, dict):
                 raise ValueError('Unexpected site variables structure')
         except (RuntimeError, ValueError, requests.RequestException) as exc:
@@ -2211,6 +2283,7 @@ def main():
     Construct one MistClient and dispatch the chosen option. Catch
     expected API/input failures per option, pause for review, and return
     to the menu without modifying device or organization configuration."""
+    safe_console()
     print('JUNIPER MIST SSR - NOC TROUBLESHOOTING v{}'.format(VERSION))
     print('READ-ONLY: HTTPS GET requests only. No configuration changes.\n')
     # --- Credentials: environment first, interactive prompt second -----
@@ -2244,6 +2317,11 @@ def main():
             handler(client)
         except (RuntimeError, ValueError, requests.RequestException) as exc:
             print('\nERROR: {}'.format(exc))
+        except Exception as exc:
+            # Safety net: data Mist was not expected to send must never end
+            # the session with a traceback. Nothing was changed in Mist.
+            print('\nERROR: Unexpected data from the Mist API ({}: {}). '
+                  'Please report this with the option used.'.format(type(exc).__name__, exc))
         input('Press Enter to return to menu...')
 
 

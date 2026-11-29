@@ -45,6 +45,7 @@ anything**: every request it makes is an HTTPS `GET`.
 - Reports never guess: missing data is shown as `UNKNOWN` or `-`.
 - Secret-looking site variables (`PASSWORD`, `SECRET`, `TOKEN`, `PSK`, ...) are always masked.
 - One Python file with a single dependency. Nothing to install beyond `requests`.
+- Runs on Python 3.6 through 3.13, verified by the test suite on each version.
 
 ## Quick start
 
@@ -225,6 +226,8 @@ The test suite runs every menu option against a mocked Mist API. No network acce
 ```bash
 python3 tests/test_toolkit.py template_ops_mist_ssr_tshoot_v3.0.py
 ```
+
+On Python 3.6, install `requests` 2.27.x (`pip install -r requirements.txt` picks it automatically).
 
 The suite checks report content, masking of secrets, search pagination, export safety, and that only HTTP `GET`
 is ever used. Passing a previous release as a second argument also confirms that options 1 to 3 produce

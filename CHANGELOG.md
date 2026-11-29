@@ -4,6 +4,25 @@ All notable changes to the Juniper Mist SSR Troubleshooting Toolkit are recorded
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow the
 `VERSION` constant in the script.
 
+## [3.0.1] - 2026-11-29
+
+Hardening release. Reports are unchanged for normal Mist data.
+
+### Fixed
+- Python 3.6: non-ASCII site or device names no longer crash the program when the terminal uses a C/POSIX
+  locale (common over SSH); unprintable characters are shown as `?`.
+- Options no longer stop on unexpected API data: a site settings response that is not a JSON object, list
+  fields (MACs, hostnames, IPs) returned as other types, or non-numeric timestamps. The affected site is
+  reported and the scan continues.
+
+### Added
+- Verified on CPython 3.6.15 with requests 2.27.1, the last requests release that supports Python 3.6.
+  A start-up check exits with a clear message on older Python versions.
+- Main menu safety net: any unexpected error prints a one-line message and returns to the menu instead of
+  ending the session with a traceback.
+- Robustness tests: HTTP 401/403/404/429/500 on every endpoint, and randomized malformed payloads, for every
+  option.
+
 ## [3.0] - 2026-11-29
 
 Feature release. Options 1 to 3 are unchanged in behavior and output, except that Option 1's

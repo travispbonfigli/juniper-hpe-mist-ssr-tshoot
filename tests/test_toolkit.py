@@ -326,6 +326,107 @@ class MainMenu(unittest.TestCase):
         self.assertIn('HTTPS origin', str(ctx.exception))
 
 
+class Robustness(unittest.TestCase):
+    """No option may crash on API errors or on malformed / unexpected data.
+
+    An option may only fail with the exception types main() reports cleanly
+    (RuntimeError, ValueError, requests.RequestException)."""
+    CAUGHT = (RuntimeError, ValueError, requests.RequestException)
+    OPTIONS = [
+        ('variable_lookup', ['LAN_SUBNET']), ('variable_lookup', ['10.0.0.53']),
+        ('list_all_site_variables', ['0']), ('network_lookup', ['10.20.1.0/24']),
+        ('ssr_health_snapshot', ['hq']), ('device_lookup', ['90ec77000003']),
+        ('device_lookup', ['HQ']), ('alarms_and_events', ['hq', '', '']),
+        ('peer_path_status', ['hq']), ('peer_path_status', ['ALL']),
+        ('config_drift_check', ['1', '1', 'ALL']),
+    ]
+
+    def attempt(self, func, inputs, api):
+        try:
+            run(NEW_MOD, func, inputs + [''] * 10, api)
+        except RecursionError:
+            raise
+        except self.CAUGHT:
+            pass
+
+    def test_http_errors_everywhere(self):
+        class Status(M.MockMist):
+            def __init__(self, code, only):
+                M.MockMist.__init__(self)
+                self.code, self.only = code, only
+
+            def __call__(self, session, url, params=None, **kw):
+                if self.only in url:
+                    self.calls.append(('GET', url, params))
+                    return M.Resp(self.code, {})
+                return M.MockMist.__call__(self, session, url, params=params, **kw)
+        for code in (401, 403, 404, 429, 500):
+            for only in ('/sites', '/inventory', '/stats/devices', '/setting', '/alarms',
+                         '/events', '/vpn_peers', '/gatewaytemplates', '/networks'):
+                for func, inputs in self.OPTIONS:
+                    with self.subTest(code=code, endpoint=only, option=func):
+                        self.attempt(func, inputs, Status(code, only))
+
+    def test_malformed_payloads(self):
+        import random
+
+        def junk(rng, depth=0):
+            kinds = ['none', 'int', 'float', 'str', 'bool', 'neg', 'unicode'] + (['list', 'dict'] if depth < 2 else [])
+            k = rng.choice(kinds)
+            if k == 'list':
+                return [junk(rng, depth + 1) for _ in range(rng.randint(0, 3))]
+            if k == 'dict':
+                return {rng.choice(['id', 'name', 'mac', 'site_id', 'status', 'up', 'results', 'vars', 'if_stat']):
+                        junk(rng, depth + 1) for _ in range(rng.randint(0, 4))}
+            return {'none': None, 'int': rng.randint(0, 99), 'float': rng.random() * 1e3,
+                    'str': rng.choice(['', 'x', 'UP', '10.0.0.1', '{{X}}', '=cmd', 'a' * 300]),
+                    'bool': rng.random() < .5, 'neg': -rng.randint(1, 10 ** 6),
+                    'unicode': 'Unicode-\u30b5\u30a4\u30c8'}[k]
+
+        class Mutant(M.MockMist):
+            def __init__(self, seed):
+                M.MockMist.__init__(self)
+                self.rng = random.Random(seed)
+
+            def mutate(self, value):
+                if self.rng.random() < 0.08:
+                    return junk(self.rng)
+                if isinstance(value, dict):
+                    return {k: self.mutate(v) for k, v in value.items() if self.rng.random() > 0.05}
+                if isinstance(value, list):
+                    return [self.mutate(v) for v in value]
+                return value
+
+            def __call__(self, session, url, params=None, **kw):
+                resp = M.MockMist.__call__(self, session, url, params=params, **kw)
+                return M.Resp(200, self.mutate(resp.json())) if resp.status_code == 200 else resp
+        for seed in range(60):
+            for func, inputs in self.OPTIONS:
+                with self.subTest(seed=seed, option=func):
+                    self.attempt(func, inputs, Mutant(seed))
+
+
+class Python36(unittest.TestCase):
+    def test_non_ascii_terminal_does_not_crash(self):
+        raw = io.BytesIO()
+        ascii_out = io.TextIOWrapper(raw, encoding='ascii')
+        with mock.patch.object(sys, 'stdout', ascii_out):
+            NEW_MOD.safe_console()
+            print('SITE: Z\u00fcrich-B\u00fcro')
+            sys.stdout.flush()
+            written = raw.getvalue()
+            sys.stdout.detach()   # keep the wrapper from closing raw on cleanup
+        self.assertIn(b'SITE: Z?rich-B?ro', written)
+
+    def test_no_python37_only_syntax(self):
+        import ast
+        with open(NEW) as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            self.assertNotIsInstance(node, getattr(ast, 'JoinedStr', ()), 'f-string found')
+            self.assertNotIsInstance(node, getattr(ast, 'NamedExpr', ()), 'walrus found')
+
+
 class Source(unittest.TestCase):
     def test_get_only_source(self):
         import re
