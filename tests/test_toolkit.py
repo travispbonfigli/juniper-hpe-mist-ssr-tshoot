@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -609,6 +610,74 @@ class Python36(unittest.TestCase):
         for node in ast.walk(tree):
             self.assertNotIsInstance(node, getattr(ast, 'JoinedStr', ()), 'f-string found')
             self.assertNotIsInstance(node, getattr(ast, 'NamedExpr', ()), 'walrus found')
+
+
+# Published examples in docs/sample-output, regenerated from the mocked API.
+# Run with UPDATE_SAMPLES=1 to rewrite them after an intended output change.
+DOCS_SAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            'docs', 'sample-output')
+DOC_SCENARIOS = [
+    ('opt1_ip', 'variable_lookup', ['10.0.0.53']),
+    ('opt3_match', 'network_lookup', ['10.20.1.0/24']),
+    ('opt4_hq', 'ssr_health_snapshot', ['hq']),
+    ('opt5_serial', 'device_lookup', ['tx1022af0003']),
+    ('opt6_hq', 'alarms_and_events', ['hq', '', '']),
+    ('opt7_all', 'peer_path_status', ['ALL']),
+    ('opt8_reference', 'config_drift_check', ['1', 'atl', 'ALL']),
+]
+
+
+def as_terminal(text):
+    """Drop the progress checkpoints printed only when output is redirected.
+
+    In a terminal the counter is one line that is erased before the report,
+    so the published examples show what an operator actually sees."""
+    return ''.join(l for l in text.splitlines(True)
+                   if not re.match(r'  Scanning site \d+ of \d+ \.\.\.$', l.rstrip('\n')))
+
+
+class Samples(unittest.TestCase):
+    """docs/sample-output and the README excerpts must match real output."""
+
+    def current(self):
+        docs = {}
+        for name, func, inputs in DOC_SCENARIOS:
+            docs[name] = as_terminal(run(NEW_MOD, func, inputs)[0])
+        NEW_MOD.LAST_RESULT.update({'captured': None, 'rows': []})   # menu as on start-up
+        feed = iter(['q'])
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {'MIST_ORG_ID': M.ORG, 'MIST_API_TOKEN': M.TOKEN}), \
+                mock.patch.object(builtins, 'input', lambda p='': (sys.stdout.write(p), next(feed))[1]), \
+                contextlib.redirect_stdout(out):
+            NEW_MOD.main()
+        docs['main_menu'] = out.getvalue().split('Selection:')[0]
+        return docs
+
+    def test_docs_match_real_output(self):
+        docs = self.current()
+        if os.environ.get('UPDATE_SAMPLES') == '1':
+            for name, text in docs.items():
+                with open(os.path.join(DOCS_SAMPLES, name + '.txt'), 'w', encoding='utf-8') as fh:
+                    fh.write(text)
+        published = sorted(f[:-4] for f in os.listdir(DOCS_SAMPLES) if f.endswith('.txt'))
+        self.assertEqual(published, sorted(docs))
+        for name, text in docs.items():
+            with self.subTest(sample=name):
+                with open(os.path.join(DOCS_SAMPLES, name + '.txt'), encoding='utf-8') as fh:
+                    self.assertEqual(fh.read(), text,
+                                     'docs/sample-output/{}.txt is stale; rerun with UPDATE_SAMPLES=1'.format(name))
+
+    def test_readme_excerpts_match(self):
+        docs = self.current()
+        readme = os.path.join(os.path.dirname(DOCS_SAMPLES), os.pardir, 'README.md')
+        with open(readme, encoding='utf-8') as fh:
+            section = fh.read().split('## Sample output', 1)[1].split('\n## ', 1)[0]
+        blocks = re.findall(r'```text\n(.*?)```', section, re.S)
+        self.assertTrue(blocks)
+        for block in blocks:
+            with self.subTest(block=block.splitlines()[0]):
+                self.assertTrue(any(block in text for text in docs.values()),
+                                'README sample excerpt no longer matches real output')
 
 
 class Source(unittest.TestCase):

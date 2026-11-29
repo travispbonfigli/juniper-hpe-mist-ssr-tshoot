@@ -29,7 +29,7 @@ No new menu options, and reports stay the same for normal data.
   share of the Mist hourly limit.
 - [x] **Settings cache (M).** *(3.0.3, 5-minute expiry)* Options 1, 2, 3 and 8 fetch site settings one site at a time. Keep one cache per menu
   session so repeat lookups are instant.
-- [ ] **Sample output refresh (S).** `docs/sample-output` still shows v3.0. Regenerate it and add a test that fails
+- [x] **Sample output refresh (S).** *(3.0.3)* `docs/sample-output` still shows v3.0. Regenerate it and add a test that fails
   when it drifts from real output.
 - [ ] **Source tidy-up (S).** Bring the ~65 source lines over 100 characters under 100, with a test that enforces it.
 - [ ] **CI tidy-up (S).** `actions/checkout@v4` in the 3.6 job (clears the Node 20 warning), pip caching, a `pyflakes`

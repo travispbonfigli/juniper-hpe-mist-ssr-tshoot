@@ -20,6 +20,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Site settings are kept in memory for 5 minutes per site, so options 1, 2, 3 and 8 run again within a session
   without re-reading every site. Output is unchanged; errors are never cached and nothing is written to disk.
 
+### Documentation
+- `docs/sample-output` is regenerated from the current release, and the test suite now fails when those files or
+  the README excerpts drift from real output (`UPDATE_SAMPLES=1` rewrites them).
+
 ## [3.0.2] - 2026-11-29
 
 ### Fixed

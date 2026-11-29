@@ -102,7 +102,7 @@ addresses.
 
 ```text
 ================================================================
- JUNIPER MIST SSR - NOC TROUBLESHOOTING TOOLKIT v3.0
+ JUNIPER MIST SSR - NOC TROUBLESHOOTING TOOLKIT v3.0.2
  READ-ONLY / HTTPS GET ONLY
 ================================================================
  SITE VARIABLES AND NETWORKS
@@ -239,6 +239,13 @@ On Python 3.6, install `requests` 2.27.x (`pip install -r requirements.txt` pick
 The suite checks report content, masking of secrets, search pagination, export safety, and that only HTTP `GET`
 is ever used. Passing a previous release as a second argument also confirms that options 1 to 3 produce
 byte-identical output to that release.
+
+The examples in `docs/sample-output` and in this README are checked against real output on every run. After an
+intended change to a report, regenerate them with:
+
+```bash
+UPDATE_SAMPLES=1 python3 tests/test_toolkit.py template_ops_mist_ssr_tshoot_v3.0.py
+```
 
 ## Repository layout
 
