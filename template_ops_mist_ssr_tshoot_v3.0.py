@@ -249,6 +249,9 @@ CHANGELOG
            not mistaken for a hang.
          - A dropped connection or timeout is retried once after 2 seconds.
            TLS certificate and proxy errors still fail at once.
+         - Options 4 to 8 end with "API CALLS: n" (requests sent, retries
+           included) and a note when one run uses 20% or more of Mist's
+           5,000 calls per hour. Options 1 to 3 are unchanged.
 
     3.0.2  2026-11-29  Travis Bonfigli
          - CSV export: cells starting with a tab or a carriage return are
@@ -610,6 +613,8 @@ class MistClient(object):
             raise ValueError('MIST_HOST must be an HTTPS origin, e.g. https://api.mist.com')
         self.host = host.rstrip('/')
         self.org = org
+        # HTTP requests sent so far, retries included (shown after options 4-8).
+        self.calls = 0
         # Mist expects 'Authorization: Token <api_token>'. The token lives only
         # in the session headers and is never printed or logged.
         self.session = requests.Session()
@@ -632,6 +637,7 @@ class MistClient(object):
         url = self.host + path
         network_retried = False
         for attempt in range(4):
+            self.calls += 1
             try:
                 response = self.session.get(url, params=params, timeout=30, verify=True,
                                             allow_redirects=False)
@@ -2315,6 +2321,10 @@ MENU = (
         ('E', 'Export Last Result (CSV / JSON)', export_last_result))),
 )
 
+# Options that print the API CALLS footer (see print_api_calls()).
+COUNTED_OPTIONS = (ssr_health_snapshot, device_lookup, alarms_and_events, peer_path_status,
+                   config_drift_check)
+
 
 def print_main_menu():
     """Render the grouped main menu, noting any report ready to export."""
@@ -2332,6 +2342,22 @@ def print_main_menu():
             print('   [{}] {}{}'.format(key, label, extra))
     print('-' * width)
     print('   [Q] Quit')
+
+
+# Mist allows 5,000 API calls per hour per organization by default. Options
+# 4 to 8 report how many calls they used, and warn above API_CALL_WARN (20%
+# of that hour) so an operator can space out large org-wide scans. Options 1
+# to 3 keep their established output unchanged.
+MIST_HOURLY_LIMIT = 5000
+API_CALL_WARN = 1000
+
+
+def print_api_calls(count):
+    """Print the API call footer after options 4 to 8."""
+    print(' API CALLS: {}'.format(count))
+    if count >= API_CALL_WARN:
+        print(' NOTE: this run used about {}% of the Mist limit of {:,} calls per hour.'.format(
+            int(round(100.0 * count / MIST_HOURLY_LIMIT)), MIST_HOURLY_LIMIT))
 
 
 def main():
@@ -2372,6 +2398,7 @@ def main():
             continue
         # Each option runs inside its own try/except so an API error prints
         # a message and returns to this menu instead of ending the program.
+        calls_before = client.calls
         try:
             handler(client)
         except (RuntimeError, ValueError, requests.RequestException) as exc:
@@ -2381,6 +2408,8 @@ def main():
             # the session with a traceback. Nothing was changed in Mist.
             print('\nERROR: Unexpected data from the Mist API ({}: {}). '
                   'Please report this with the option used.'.format(type(exc).__name__, exc))
+        if handler in COUNTED_OPTIONS:
+            print_api_calls(client.calls - calls_before)
         input('Press Enter to return to menu...')
 
 

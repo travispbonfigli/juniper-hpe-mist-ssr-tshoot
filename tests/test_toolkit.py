@@ -420,6 +420,31 @@ class MainMenu(unittest.TestCase):
         self.assertIn('ATL-BR01-SSR1', text)
         self.assertIn('Goodbye.', text)
 
+    def test_api_call_footer_options_4_to_8_only(self):
+        api = M.MockMist()
+        feed = iter(['1', 'SITE_CODE', '', '4', 'hq', '', 'q'])
+        out = io.StringIO()
+        env = {'MIST_ORG_ID': M.ORG, 'MIST_API_TOKEN': M.TOKEN}
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(requests.Session, 'get', lambda s, url, **kw: api(s, url, **kw)), \
+                mock.patch.object(builtins, 'input', lambda p='': (sys.stdout.write(p), next(feed))[1]), \
+                contextlib.redirect_stdout(out):
+            NEW_MOD.main()
+        text = out.getvalue()
+        opt1, opt4 = text.split('SSR HEALTH SNAPSHOT BY SITE')
+        self.assertNotIn('API CALLS', opt1)
+        _, alone = run(NEW_MOD, 'ssr_health_snapshot', ['hq'])
+        self.assertIn(' API CALLS: {}\n'.format(len(alone.calls)), opt4)
+        self.assertNotIn('NOTE: this run used', opt4)
+
+    def test_api_call_warning(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            NEW_MOD.print_api_calls(999)
+            NEW_MOD.print_api_calls(1250)
+        self.assertEqual(out.getvalue(), ' API CALLS: 999\n API CALLS: 1250\n'
+                         ' NOTE: this run used about 25% of the Mist limit of 5,000 calls per hour.\n')
+
     def test_bad_host(self):
         with mock.patch.dict(os.environ, {'MIST_HOST': 'http://api.mist.com', 'MIST_ORG_ID': M.ORG,
                                           'MIST_API_TOKEN': M.TOKEN}), \

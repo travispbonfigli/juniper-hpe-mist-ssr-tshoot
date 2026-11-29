@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A dropped connection or a timeout is retried once after 2 seconds. A second failure ends with a one-line
   `could not reach Mist` error. TLS certificate and proxy errors are never retried.
 
+### Added
+- Options 4 to 8 end with `API CALLS: n` (requests sent, retries included), and a note when one run uses 20% or
+  more of Mist's default limit of 5,000 calls per hour. Options 1 to 3 are unchanged.
+
 ## [3.0.2] - 2026-11-29
 
 ### Fixed
