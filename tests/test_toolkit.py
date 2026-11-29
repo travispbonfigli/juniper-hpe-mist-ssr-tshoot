@@ -746,6 +746,11 @@ class Source(unittest.TestCase):
         self.assertFalse(re.search(r'\.(post|put|patch|delete|request)\s*\(', src))
         self.assertEqual(len(re.findall(r'session\.get\(', src)), 1)
 
+    def test_line_length(self):
+        with open(NEW, encoding='utf-8') as fh:
+            long_lines = [(n, len(l.rstrip('\n'))) for n, l in enumerate(fh, 1) if len(l.rstrip('\n')) > 100]
+        self.assertEqual(long_lines, [], 'script lines over 100 characters (line, length)')
+
 
 if __name__ == '__main__':
     unittest.main(argv=[sys.argv[0], '-v'])

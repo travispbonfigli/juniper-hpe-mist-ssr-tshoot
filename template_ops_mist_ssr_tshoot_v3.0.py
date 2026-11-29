@@ -257,6 +257,8 @@ CHANGELOG
            5,000 calls per hour. Options 1 to 3 are unchanged.
          - Site settings are kept in memory for 5 minutes, so options 1, 2,
            3 and 8 run again quickly within a session. Output is unchanged.
+         - Source re-wrapped so no line is over 100 characters; the code
+           itself is unchanged (identical syntax tree).
 
     3.0.2  2026-11-29  Travis Bonfigli
          - CSV export: cells starting with a tab or a carriage return are
@@ -370,7 +372,8 @@ except ImportError:
 # report for export.
 # ----------------------------------------------------------------------------
 VERSION = '3.0.2'
-SENSITIVE = ('PASSWORD', 'PASSWD', 'SECRET', 'TOKEN', 'PRIVATE', 'API_KEY', 'CREDENTIAL', 'AUTH_KEY', 'PSK')
+SENSITIVE = ('PASSWORD', 'PASSWD', 'SECRET', 'TOKEN', 'PRIVATE', 'API_KEY', 'CREDENTIAL',
+             'AUTH_KEY', 'PSK')
 
 
 def sensitive(name):
@@ -457,7 +460,8 @@ def print_table(columns, rows, indent=1, wrap=False):
     widths = [w for _, w in columns[:-1]] + [columns[-1][1] or max(6, WIDTH - used)]
 
     def line(values):
-        cells = [clip('-' if v is None or v == '' else v, w).ljust(w) for v, w in zip(values, widths)]
+        cells = [clip('-' if v is None or v == '' else v, w).ljust(w)
+                 for v, w in zip(values, widths)]
         return (' ' * indent + '  '.join(cells)).rstrip()
     print(line([h for h, _ in columns]))
     print(' ' * indent + '-' * (sum(widths) + 2 * (len(widths) - 1)))
@@ -641,7 +645,8 @@ class MistClient(object):
         # Mist expects 'Authorization: Token <api_token>'. The token lives only
         # in the session headers and is never printed or logged.
         self.session = requests.Session()
-        self.session.headers.update({'Authorization': 'Token ' + token, 'Accept': 'application/json'})
+        self.session.headers.update({'Authorization': 'Token ' + token,
+                                     'Accept': 'application/json'})
         # Honor HTTPS_PROXY / NO_PROXY / REQUESTS_CA_BUNDLE from the environment.
         self.session.trust_env = True
 
@@ -696,7 +701,8 @@ class MistClient(object):
             #   401 = token invalid or expired, 403 = token lacks privilege for
             #   this org, 404 = wrong org/site ID or wrong MIST_HOST region.
             if not 200 <= response.status_code < 300:
-                raise RuntimeError('Mist GET {} returned HTTP {}'.format(path, response.status_code))
+                raise RuntimeError('Mist GET {} returned HTTP {}'.format(
+                    path, response.status_code))
             return response.json()
 
     def paginated(self, path, params=None):
@@ -727,7 +733,8 @@ class MistClient(object):
             items.extend(batch)
             # Stop when a page is empty, when the advertised total is reached, or
             # (no total given) when a page comes back shorter than the page size.
-            if not batch or (total is not None and len(items) >= int(total)) or (total is None and len(batch) < 100):
+            if (not batch or (total is not None and len(items) >= int(total))
+                    or (total is None and len(batch) < 100)):
                 break
             page += 1
             if page > 1000:
@@ -851,7 +858,8 @@ def variable_lookup(client):
             return
 
     # --- Step 2: load sites and SSR inventory --------------------------
-    print('\n Search mode : {}'.format('REVERSE IPv4 LOOKUP' if mode == 'IP' else 'VARIABLE NAME LOOKUP'))
+    print('\n Search mode : {}'.format(
+        'REVERSE IPv4 LOOKUP' if mode == 'IP' else 'VARIABLE NAME LOOKUP'))
     print(' Search term : {}'.format(target))
     print(' Loading organization sites and SSR inventory...')
     sites = client.paginated('/api/v1/orgs/{}/sites'.format(client.org))
@@ -860,7 +868,8 @@ def variable_lookup(client):
         # still runs and results simply show no SSR details.
         by_site = load_ssr_inventory(client)
     except (RuntimeError, ValueError, requests.RequestException) as exc:
-        print(' WARNING: SSR inventory unavailable ({}). Site variables will still be checked.'.format(exc))
+        print(' WARNING: SSR inventory unavailable ({}). '
+              'Site variables will still be checked.'.format(exc))
         by_site = {}
 
     # Alphabetical by site name (ties broken by site ID) for stable output.
@@ -888,7 +897,8 @@ def variable_lookup(client):
                 if target in variables:
                     matches.append((site_name, sid, target, variables[target]))
                 else:
-                    suggestions.update(str(k) for k in variables if str(k).lower() == target.lower())
+                    suggestions.update(str(k) for k in variables
+                                       if str(k).lower() == target.lower())
             else:
                 # IP mode: check every non-sensitive variable's value.
                 for key, value in variables.items():
@@ -911,11 +921,13 @@ def variable_lookup(client):
         print(' [{:03d}] SITE: {}'.format(count, site_name.upper()))
         print('       SITE ID   : {}'.format(sid))
         print('       VARIABLE  : {}'.format(key))
-        print('       VALUE     : {}'.format('[MASKED - SENSITIVE]' if sensitive(key) else display(value)))
+        print('       VALUE     : {}'.format(
+            '[MASKED - SENSITIVE]' if sensitive(key) else display(value)))
         # List every SSR at the matching site; extra routers print as SSR (CONT).
         routers = by_site.get(sid, [])
         if routers:
-            for idx, router in enumerate(sorted(routers, key=lambda d: str(d.get('name') or d.get('serial') or '').lower())):
+            for idx, router in enumerate(sorted(
+                    routers, key=lambda d: str(d.get('name') or d.get('serial') or '').lower())):
                 print('       {:<10}: {} | SERIAL: {}'.format(
                     'SSR' if idx == 0 else 'SSR (CONT)',
                     router.get('name') or router.get('hostname') or 'UNNAMED SSR',
@@ -925,16 +937,18 @@ def variable_lookup(client):
         print('-' * 100)
     # --- Step 5: footer - no-match notice, suggestions, errors ---------
     if not matches:
-        print(' No matching {} found.'.format('site variable values for this IPv4 address' if mode == 'IP'
-                                            else 'variable names'))
+        print(' No matching {} found.'.format(
+            'site variable values for this IPv4 address' if mode == 'IP' else 'variable names'))
     if suggestions and mode == 'NAME':
         print(' Case-sensitive alternatives: {}'.format(', '.join(sorted(suggestions))))
     if errors:
-        print('\n WARNING: {} site(s) could not be checked; results may be incomplete.'.format(len(errors)))
+        print('\n WARNING: {} site(s) could not be checked; '
+              'results may be incomplete.'.format(len(errors)))
         for error in errors:
             print('   - {}'.format(error))
     if mode == 'IP':
-        print(' Note: Exact IPv4 value matches only; CIDR subnets and secret variables are excluded.')
+        print(' Note: Exact IPv4 value matches only; '
+              'CIDR subnets and secret variables are excluded.')
     # Keep the rows for menu option [E]; values are masked as displayed.
     record_result('OPTION 1', '{} - {}'.format(
         'Reverse IPv4 lookup' if mode == 'IP' else 'Variable lookup', target),
@@ -967,7 +981,8 @@ def merged_gateways(client):
     all routers as unknown merely because inventory omitted live status.
     Return [gateway_device_dict, ...], including devices that are not
     assigned to any site. load_ssr_inventory() groups this list by site."""
-    inventory = client.paginated('/api/v1/orgs/{}/inventory'.format(client.org), {'type': 'gateway'})
+    inventory = client.paginated('/api/v1/orgs/{}/inventory'.format(client.org),
+                                 {'type': 'gateway'})
     live = client.paginated('/api/v1/orgs/{}/stats/devices'.format(client.org),
                             {'type': 'gateway', 'fields': '*'})
     # Device ID is preferred; MAC is a fallback for joining the two datasets.
@@ -991,7 +1006,8 @@ def merged_gateways(client):
     for stat in live:
         if not isinstance(stat, dict):
             continue
-        if (stat.get('id') and ('id', str(stat['id'])) in seen) or (stat.get('mac') and ('mac', str(stat['mac']).lower()) in seen):
+        if ((stat.get('id') and ('id', str(stat['id'])) in seen)
+                or (stat.get('mac') and ('mac', str(stat['mac']).lower()) in seen)):
             continue
         merged.append(stat)
     return merged
@@ -1061,7 +1077,9 @@ def print_site_menu(ordered, by_site):
     print('-' * width)
     for index, site in enumerate(ordered, 1):
         routers = by_site.get(str(site['id']), [])
-        names = ', '.join(sorted(str(d.get('name') or d.get('serial') or d.get('mac') or 'UNNAMED SSR') for d in routers)) or '-'
+        names = ', '.join(sorted(
+            str(d.get('name') or d.get('serial') or d.get('mac') or 'UNNAMED SSR')
+            for d in routers)) or '-'
         print(' {:03d}   {:<37} {:<14} {}'.format(index,
               clip(site.get('name') or 'UNNAMED SITE', 37).upper(),
               site_status(routers), clip(names, 37)))
@@ -1149,7 +1167,8 @@ def pick_site(ordered, by_site, allow_all=False):
     if not ordered:
         print(' No sites were returned for this organization.')
         return None
-    prompt = '\nSite number or name{}, L=list sites, Q=cancel: '.format(', ALL=all sites' if allow_all else '')
+    prompt = '\nSite number or name{}, L=list sites, Q=cancel: '.format(
+        ', ALL=all sites' if allow_all else '')
     while True:
         raw = input(prompt).strip()
         low = raw.casefold()
@@ -1167,7 +1186,8 @@ def pick_site(ordered, by_site, allow_all=False):
             print(' Site number out of range. Enter 1 to {}.'.format(len(ordered)))
             continue
         names = [str(s.get('name') or '').casefold() for s in ordered]
-        hits = [i for i, n in enumerate(names) if n == low] or [i for i, n in enumerate(names) if low in n]
+        hits = ([i for i, n in enumerate(names) if n == low]
+                or [i for i, n in enumerate(names) if low in n])
         if len(hits) == 1:
             return ordered[hits[0]]
         if not hits:
@@ -1211,9 +1231,11 @@ def list_all_site_variables(client):
             selected = ordered
             break
         if choice == 'a':
-            selected = [s for s in ordered if site_status(by_site.get(str(s['id']), [])) == 'CONNECTED']
+            selected = [s for s in ordered
+                        if site_status(by_site.get(str(s['id']), [])) == 'CONNECTED']
             if not selected:
-                print('No sites positively identified as connected. Check live Mist stats permissions.')
+                print('No sites positively identified as connected. '
+                      'Check live Mist stats permissions.')
                 continue
             break
         try:
@@ -1269,7 +1291,8 @@ def list_all_site_variables(client):
             print(' ERROR: Could not retrieve site variables ({})'.format(exc))
     # --- Step 3: summary totals and any per-site errors ----------------
     print('\n' + '=' * 100)
-    print(' SUMMARY | SITES: {} | VARIABLES: {} | ERRORS: {}'.format(len(selected), total_vars, len(errors)))
+    print(' SUMMARY | SITES: {} | VARIABLES: {} | ERRORS: {}'.format(
+        len(selected), total_vars, len(errors)))
     print('=' * 100)
     if errors:
         print('WARNING: Incomplete report:')
@@ -1410,7 +1433,8 @@ def network_users(net):
             if isinstance(item, str):
                 results.append((item, ''))
             elif isinstance(item, dict):
-                name = item.get('name') or item.get('user') or item.get('tenant') or '(UNNAMED USER)'
+                name = (item.get('name') or item.get('user') or item.get('tenant')
+                        or '(UNNAMED USER)')
                 addresses = (item.get('addresses') or item.get('ips')
                              or item.get('ip_prefixes') or [])
                 if isinstance(addresses, str):
@@ -1566,19 +1590,22 @@ def network_lookup(client):
     finish_progress()
 
     # --- Step 5: print one block per matching network ------------------
-    for number, net in enumerate(sorted(matches, key=lambda x: str(x.get('name') or '').casefold()), 1):
+    for number, net in enumerate(
+            sorted(matches, key=lambda x: str(x.get('name') or '').casefold()), 1):
         name = str(net.get('name') or 'UNNAMED NETWORK')
         nid = str(net.get('id') or '')
         print('\n' + '-' * 92)
         print(' [{:02d}] NETWORK: {}'.format(number, name.upper()))
         print('      SUBNET     : {}'.format(target))
-        print('      VLAN ID    : {}'.format(net.get('vlan_id') if net.get('vlan_id') is not None else 'NOT SET'))
+        print('      VLAN ID    : {}'.format(
+            net.get('vlan_id') if net.get('vlan_id') is not None else 'NOT SET'))
         print('      NETWORK ID : {}'.format(nid or 'NOT AVAILABLE'))
         users = network_users(net)
         if users:
             print('      USERS ({}):'.format(len(users)))
             for username, prefixes in users:
-                print('        - {}{}'.format(username, ' | ADDRESSES: {}'.format(prefixes) if prefixes else ''))
+                print('        - {}{}'.format(
+                    username, ' | ADDRESSES: {}'.format(prefixes) if prefixes else ''))
         else:
             print('      USERS      : NONE PRESENT IN API TENANTS/USERS FIELDS')
         sites_found = associations.get(str(net.get('id') or net.get('name')), [])
@@ -1597,7 +1624,8 @@ def network_lookup(client):
         print('-' * 92)
     # --- Step 6: error summary (first 15 shown) -------------------------
     if errors:
-        print('\n WARNING: {} API query error(s); site association results may be incomplete.'.format(len(errors)))
+        print('\n WARNING: {} API query error(s); '
+              'site association results may be incomplete.'.format(len(errors)))
         for message in errors[:15]:
             print('   - {}'.format(message))
         if len(errors) > 15:
@@ -1606,10 +1634,12 @@ def network_lookup(client):
     rows = []
     for net in matches:
         users = '; '.join(u if not p else '{} ({})'.format(u, p) for u, p in network_users(net))
-        for site, reasons in associations.get(str(net.get('id') or net.get('name')), []) or [(None, [])]:
+        for site, reasons in (associations.get(str(net.get('id') or net.get('name')), [])
+                              or [(None, [])]):
             rows.append({'network': net.get('name') or '', 'network_id': net.get('id') or '',
                          'subnet': str(target), 'vlan_id': net.get('vlan_id'), 'users': users,
-                         'site': (site or {}).get('name') or '', 'site_id': (site or {}).get('id') or '',
+                         'site': (site or {}).get('name') or '',
+                         'site_id': (site or {}).get('id') or '',
                          'evidence': '; '.join(reasons)})
     record_result('OPTION 3', 'WAN network lookup - {}'.format(target), rows)
     print('\nRead-only network lookup complete.\n')
@@ -1714,7 +1744,8 @@ def ssr_health_snapshot(client):
         if status not in ('CONNECTED', 'ONLINE'):
             verdict = 'CRITICAL - SSR is not reporting connected to Mist'
         elif down:
-            verdict = 'ATTENTION - {} WAN port(s) not up: {}'.format(len(down), ', '.join(p[0] for p in down))
+            verdict = 'ATTENTION - {} WAN port(s) not up: {}'.format(
+                len(down), ', '.join(p[0] for p in down))
         elif not ports:
             verdict = 'OK - connected (no WAN port statistics reported)'
         else:
@@ -1724,14 +1755,19 @@ def ssr_health_snapshot(client):
         print('{}STATUS : {}'.format(label.ljust(WIDTH - 22), status))
         print('-' * WIDTH)
         pair = '   {:<11}: {:<34}{:<11}: {}'
-        print(pair.format('MODEL', clip(dev.get('model') or '-', 34), 'SERIAL', dev.get('serial') or '-'))
-        print(pair.format('FIRMWARE', clip(dev.get('version') or '-', 34), 'MAC', dev.get('mac') or '-'))
-        print(pair.format('UPTIME', fmt_duration(dev.get('uptime')), 'MGMT IP', dev.get('ip') or '-'))
+        print(pair.format('MODEL', clip(dev.get('model') or '-', 34),
+                          'SERIAL', dev.get('serial') or '-'))
+        print(pair.format('FIRMWARE', clip(dev.get('version') or '-', 34),
+                          'MAC', dev.get('mac') or '-'))
+        print(pair.format('UPTIME', fmt_duration(dev.get('uptime')),
+                          'MGMT IP', dev.get('ip') or '-'))
         print('   {:<11}: {}'.format('LAST SEEN', fmt_time(dev.get('last_seen'), with_age=True)))
         print('   {:<11}: {}'.format('CPU / MEM', cpu_memory(dev)))
         if ports:
-            print('   {:<11}: {} UP / {} NOT UP'.format('WAN PORTS', len(ports) - len(down), len(down)))
-            print_table([('PORT', 14), ('WAN NAME', 22), ('STATE', 8), ('ADDRESS', None)], ports, indent=5)
+            print('   {:<11}: {} UP / {} NOT UP'.format(
+                'WAN PORTS', len(ports) - len(down), len(down)))
+            print_table([('PORT', 14), ('WAN NAME', 22), ('STATE', 8), ('ADDRESS', None)],
+                        ports, indent=5)
         else:
             print('   {:<11}: NONE REPORTED'.format('WAN PORTS'))
         print('   {:<11}: {}'.format('HEALTH', verdict))
@@ -1776,7 +1812,8 @@ def device_lookup(client):
     sites = {str(s['id']): s for s in load_sites(client)}
     try:
         templates = {str(t['id']): t for t in client.paginated(
-            '/api/v1/orgs/{}/gatewaytemplates'.format(client.org)) if isinstance(t, dict) and t.get('id')}
+            '/api/v1/orgs/{}/gatewaytemplates'.format(client.org))
+            if isinstance(t, dict) and t.get('id')}
     except (RuntimeError, ValueError, requests.RequestException):
         templates = {}
 
@@ -1787,7 +1824,8 @@ def device_lookup(client):
     for dev in devices:
         serial = str(dev.get('serial') or '').casefold()
         name = str(dev.get('name') or dev.get('hostname') or '').casefold()
-        if (serial and serial == query) or (mac and norm_mac(dev.get('mac')) == mac) or (name and name == query):
+        if ((serial and serial == query) or (mac and norm_mac(dev.get('mac')) == mac)
+                or (name and name == query)):
             exact.append(dev)
         elif query in serial or query in name:
             partial.append(dev)
@@ -1804,11 +1842,13 @@ def device_lookup(client):
         sid = str(dev.get('site_id') or '')
         site = sites.get(sid)
         site_label = str(site.get('name') or 'UNNAMED SITE').upper() if site else (
-            'NOT ASSIGNED TO A SITE (org inventory only)' if not sid else 'SITE NOT VISIBLE TO THIS TOKEN')
+            'NOT ASSIGNED TO A SITE (org inventory only)' if not sid
+            else 'SITE NOT VISIBLE TO THIS TOKEN')
         template_id = str((site or {}).get('gatewaytemplate_id') or '')
         if template_id:
             template = templates.get(template_id)
-            template_label = '{} ({})'.format(template.get('name'), template_id) if template else template_id
+            template_label = ('{} ({})'.format(template.get('name'), template_id) if template
+                              else template_id)
         else:
             template_label = 'NONE ASSIGNED TO SITE'
         print(' [{:02d}] {}'.format(index, device_name(dev).upper()))
@@ -1833,7 +1873,8 @@ def device_lookup(client):
                      'uptime': fmt_duration(dev.get('uptime')),
                      'last_seen': fmt_time(dev.get('last_seen'))})
     if match_type == 'PARTIAL' and len(partial) > 25:
-        print(' {} additional partial matches not shown. Refine the search.'.format(len(partial) - 25))
+        print(' {} additional partial matches not shown. Refine the search.'.format(
+            len(partial) - 25))
     print(' Read-only lookup complete.\n')
     record_result('OPTION 5', 'Device lookup - {}'.format(raw), rows)
 
@@ -1850,7 +1891,8 @@ SEVERITY_ORDER = {'critical': 0, 'major': 1, 'minor': 2, 'warn': 3, 'warning': 3
 
 def ask_hours():
     """Prompt for a look-back window; return hours, or None to cancel."""
-    prompt = 'Time window in hours (1-{}) [{}]: '.format(EVENT_WINDOW_MAX_HOURS, EVENT_WINDOW_DEFAULT_HOURS)
+    prompt = 'Time window in hours (1-{}) [{}]: '.format(EVENT_WINDOW_MAX_HOURS,
+                                                        EVENT_WINDOW_DEFAULT_HOURS)
     while True:
         raw = input(prompt).strip().lower()
         if not raw:
@@ -1908,7 +1950,8 @@ def alarms_and_events(client):
     event_params = {'start': start, 'end': end, 'limit': 100, 'device_type': 'gateway'}
     if mac:
         event_params['mac'] = mac
-    events, events_cut = client.search('/api/v1/sites/{}/devices/events/search'.format(sid), event_params)
+    events, events_cut = client.search(
+        '/api/v1/sites/{}/devices/events/search'.format(sid), event_params)
 
     # --- Step 3b: device scope filter for alarms ------------------------------
     names = {norm_mac(d.get('mac')): device_name(d) for d in routers if norm_mac(d.get('mac'))}
@@ -1930,11 +1973,14 @@ def alarms_and_events(client):
                     hours, fmt_time(start)[5:16], fmt_time(end)[5:16], len(active), len(events)))
     print('\n ACTIVE (UNACKNOWLEDGED) ALARMS')
     if active:
-        print_table([('LAST SEEN', 19), ('SEVERITY', 9), ('ALARM TYPE', 28), ('COUNT', 5), ('DEVICE(S)', None)],
+        print_table([('LAST SEEN', 19), ('SEVERITY', 9), ('ALARM TYPE', 28), ('COUNT', 5),
+                     ('DEVICE(S)', None)],
                     [(fmt_time(a.get('last_seen') or a.get('timestamp')),
-                      str(a.get('severity') or '-').upper(), a.get('type') or '-', a.get('count') or 1,
+                      str(a.get('severity') or '-').upper(), a.get('type') or '-',
+                      a.get('count') or 1,
                       ', '.join(str(h) for h in as_list(a.get('hostnames'))) or
-                      ', '.join(names.get(norm_mac(m), str(m)) for m in as_list(a.get('macs'))) or '-')
+                      ', '.join(names.get(norm_mac(m), str(m))
+                                for m in as_list(a.get('macs'))) or '-')
                      for a in active])
     else:
         print('   None in this window.')
@@ -1945,7 +1991,8 @@ def alarms_and_events(client):
         ', {} of {} shown'.format(EVENTS_SHOWN, len(events)) if len(events) > EVENTS_SHOWN else ''))
     if events:
         print_table([('TIME', 19), ('SSR', 16), ('EVENT TYPE', 24), ('DETAIL', None)],
-                    [(fmt_time(e.get('timestamp')), names.get(norm_mac(e.get('mac')), e.get('mac') or '-'),
+                    [(fmt_time(e.get('timestamp')),
+                      names.get(norm_mac(e.get('mac')), e.get('mac') or '-'),
                       e.get('type') or '-', e.get('text') or '')
                      for e in events[:EVENTS_SHOWN]], wrap=True)
     else:
@@ -1954,16 +2001,19 @@ def alarms_and_events(client):
         print('\n NOTE: Results were limited for speed; shorten the window to see everything.')
     print('=' * WIDTH)
     print(' Times shown in {}. Read-only search complete.\n'.format(local_zone()))
-    rows = [{'record': 'alarm', 'site': site_name, 'time': fmt_time(a.get('last_seen') or a.get('timestamp')),
+    rows = [{'record': 'alarm', 'site': site_name,
+             'time': fmt_time(a.get('last_seen') or a.get('timestamp')),
              'severity': str(a.get('severity') or '').upper(), 'type': a.get('type') or '',
              'count': a.get('count') or 1, 'acknowledged': bool(a.get('acked')),
              'devices': ', '.join(str(h) for h in as_list(a.get('hostnames'))), 'detail': ''}
             for a in alarms]
-    rows += [{'record': 'event', 'site': site_name, 'time': fmt_time(e.get('timestamp')), 'severity': '',
-              'type': e.get('type') or '', 'count': 1, 'acknowledged': '',
-              'devices': names.get(norm_mac(e.get('mac')), e.get('mac') or ''), 'detail': e.get('text') or ''}
+    rows += [{'record': 'event', 'site': site_name, 'time': fmt_time(e.get('timestamp')),
+              'severity': '', 'type': e.get('type') or '', 'count': 1, 'acknowledged': '',
+              'devices': names.get(norm_mac(e.get('mac')), e.get('mac') or ''),
+              'detail': e.get('text') or ''}
              for e in events]
-    record_result('OPTION 6', 'Alarms and events - {} - {} - last {}h'.format(site_name, scope, hours), rows)
+    record_result('OPTION 6',
+                  'Alarms and events - {} - {} - last {}h'.format(site_name, scope, hours), rows)
 
 
 # ============================================================================
@@ -1981,7 +2031,8 @@ def path_state(path):
     above the PEER_* thresholds in Section B."""
     if not path.get('up'):
         return 'DOWN'
-    for field, limit in (('latency', PEER_LATENCY_MS), ('loss', PEER_LOSS_PCT), ('jitter', PEER_JITTER_MS)):
+    for field, limit in (('latency', PEER_LATENCY_MS), ('loss', PEER_LOSS_PCT),
+                         ('jitter', PEER_JITTER_MS)):
         try:
             if float(path.get(field) or 0) > limit:
                 return 'DEGRADED'
@@ -2007,9 +2058,11 @@ def peer_path_status(client):
     params = {'limit': 1000}
     if not org_wide:
         params['site_id'] = str(site['id'])
-    scope = 'ALL SITES (DOWN / DEGRADED ONLY)' if org_wide else str(site.get('name') or 'UNNAMED SITE').upper()
+    scope = ('ALL SITES (DOWN / DEGRADED ONLY)' if org_wide
+             else str(site.get('name') or 'UNNAMED SITE').upper())
     print(' Loading peer path statistics for {}...'.format(scope))
-    paths, truncated = client.search('/api/v1/orgs/{}/stats/vpn_peers/search'.format(client.org), params)
+    paths, truncated = client.search(
+        '/api/v1/orgs/{}/stats/vpn_peers/search'.format(client.org), params)
     paths = [p for p in paths if isinstance(p, dict)]
     site_names = {str(s['id']): str(s.get('name') or 'UNNAMED SITE').upper() for s in ordered}
     rank = {'DOWN': 0, 'DEGRADED': 1, 'UP': 2}
@@ -2027,13 +2080,16 @@ def peer_path_status(client):
                ('LATENCY', 7), ('LOSS', 5), ('JITTER', 6), ('MOS', None)]
 
     def row(p):
-        return (p.get('router_name') or '-', p.get('port_id') or '-', p.get('peer_router_name') or '-',
-                p.get('peer_port_id') or '-', path_state(p), fmt_number(p.get('latency'), 'ms', 0),
-                fmt_number(p.get('loss'), '%'), fmt_number(p.get('jitter'), 'ms', 0), fmt_number(p.get('mos')))
+        return (p.get('router_name') or '-', p.get('port_id') or '-',
+                p.get('peer_router_name') or '-', p.get('peer_port_id') or '-', path_state(p),
+                fmt_number(p.get('latency'), 'ms', 0), fmt_number(p.get('loss'), '%'),
+                fmt_number(p.get('jitter'), 'ms', 0), fmt_number(p.get('mos')))
     if not shown:
-        print(' No peer paths reported.' if not paths else ' All {} peer paths are UP.'.format(len(paths)))
+        print(' No peer paths reported.' if not paths
+              else ' All {} peer paths are UP.'.format(len(paths)))
     elif org_wide:
-        for sid in sorted({str(p.get('site_id')) for p in shown}, key=lambda s: site_names.get(s, s)):
+        for sid in sorted({str(p.get('site_id')) for p in shown},
+                          key=lambda s: site_names.get(s, s)):
             print('\n SITE: {}'.format(site_names.get(sid, 'SITE ' + sid)))
             print_table(columns, [row(p) for p in shown if str(p.get('site_id')) == sid])
     else:
@@ -2045,8 +2101,9 @@ def peer_path_status(client):
     print('=' * WIDTH)
     print(' Read-only peer path check complete.\n')
     record_result('OPTION 7', 'WAN peer paths - {}'.format(scope),
-                  [{'site': site_names.get(str(p.get('site_id')), ''), 'router': p.get('router_name') or '',
-                    'wan_port': p.get('port_id') or '', 'peer_router': p.get('peer_router_name') or '',
+                  [{'site': site_names.get(str(p.get('site_id')), ''),
+                    'router': p.get('router_name') or '', 'wan_port': p.get('port_id') or '',
+                    'peer_router': p.get('peer_router_name') or '',
                     'peer_port': p.get('peer_port_id') or '', 'state': path_state(p),
                     'latency_ms': p.get('latency'), 'loss_pct': p.get('loss'),
                     'jitter_ms': p.get('jitter'), 'mos': p.get('mos'),
@@ -2205,7 +2262,8 @@ def config_drift_check(client):
     scope = pick_site(ordered, by_site, allow_all=True)
     if scope is None:
         return
-    targets = [s for s in ordered if not reference or s['id'] != reference['id']] if scope == 'ALL' else [scope]
+    targets = ([s for s in ordered if not reference or s['id'] != reference['id']]
+               if scope == 'ALL' else [scope])
 
     # --- Step 3: scan ----------------------------------------------------
     results, errors = [], []
@@ -2232,7 +2290,8 @@ def config_drift_check(client):
     title_block('CONFIG DRIFT | BASELINE: {} ({} variables)'.format(baseline_label, len(rules)),
                 'SITES CHECKED: {}  |  PASS: {}  |  WARN: {}  |  FAIL: {}  |  ERRORS: {}'.format(
                     len(results), counts['PASS'], counts['WARN'], counts['FAIL'], len(errors)))
-    print_table([('NO.', 5), ('SITE NAME', 40), ('RESULT', 7), ('FAIL', 5), ('WARN', 5), ('EXTRA', None)],
+    print_table([('NO.', 5), ('SITE NAME', 40), ('RESULT', 7), ('FAIL', 5), ('WARN', 5),
+                 ('EXTRA', None)],
                 [('{:03d}'.format(i), name, result, sum(1 for f in findings if f[0] == 'FAIL'),
                   sum(1 for f in findings if f[0] == 'WARN'), len(extras))
                  for i, (_, name, result, findings, extras) in enumerate(results, 1)])
@@ -2242,7 +2301,8 @@ def config_drift_check(client):
         print('\n' + '-' * WIDTH)
         print(' {} | {}'.format(name, result))
         print('-' * WIDTH)
-        print_table([('LEVEL', 5), ('CHECK', 11), ('VARIABLE', 24), ('VALUE', 26), ('DETAIL', None)],
+        print_table([('LEVEL', 5), ('CHECK', 11), ('VARIABLE', 24), ('VALUE', 26),
+                     ('DETAIL', None)],
                     findings, indent=3, wrap=True)
         if extras:
             # Variables the baseline does not mention: informational only.
@@ -2258,8 +2318,9 @@ def config_drift_check(client):
     rows = []
     for site, name, result, findings, extras in results:
         if not findings:
-            rows.append({'site': name, 'site_id': site['id'], 'result': result, 'level': '', 'check': '',
-                         'variable': '', 'value': '', 'detail': '', 'extra_variables': ', '.join(extras)})
+            rows.append({'site': name, 'site_id': site['id'], 'result': result, 'level': '',
+                         'check': '', 'variable': '', 'value': '', 'detail': '',
+                         'extra_variables': ', '.join(extras)})
         for level, check, variable, shown, detail in findings:
             rows.append({'site': name, 'site_id': site['id'], 'result': result, 'level': level,
                          'check': check, 'variable': variable, 'value': shown, 'detail': detail,
@@ -2425,7 +2486,8 @@ def main():
     # MIST_API_TOKEN prompted for if unset (hidden input via getpass)
     host = os.environ.get('MIST_HOST', 'https://api.mist.com').strip()
     org = os.environ.get('MIST_ORG_ID', '').strip() or input('Mist Organization ID: ').strip()
-    token = os.environ.get('MIST_API_TOKEN', '').strip() or getpass.getpass('Mist API Token (hidden): ').strip()
+    token = (os.environ.get('MIST_API_TOKEN', '').strip()
+             or getpass.getpass('Mist API Token (hidden): ').strip())
     if not org or not token:
         sys.exit('Organization ID and API token are required.')
     try:

@@ -33,7 +33,7 @@ No new menu options, and reports stay the same for normal data.
   session so repeat lookups are instant.
 - [x] **Sample output refresh (S).** *(3.0.3)* `docs/sample-output` still shows v3.0. Regenerate it and add a test that fails
   when it drifts from real output.
-- [ ] **Source tidy-up (S).** Bring the ~65 source lines over 100 characters under 100, with a test that enforces it.
+- [x] **Source tidy-up (S).** *(3.0.3)* Bring the ~65 source lines over 100 characters under 100, with a test that enforces it.
 - [ ] **CI tidy-up (S).** `actions/checkout@v4` in the 3.6 job (clears the Node 20 warning), pip caching, a `pyflakes`
   step and a coverage report.
 - [ ] **Export header (S).** Add org ID (never the token), option, run time and tool version to CSV exports as a
