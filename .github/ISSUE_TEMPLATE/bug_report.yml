@@ -1,0 +1,54 @@
+name: Bug report
+description: A report shows wrong data, an option fails, or the program stops unexpectedly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste an API token, an organization ID or real site data here.** Issues are public.
+        Replace site names, IP addresses, MACs and serials with placeholders before pasting output.
+        Security problems go through the [security policy](https://github.com/travispbonfigli/juniper-hpe-mist-ssr-tshoot/blob/main/SECURITY.md), not an issue.
+  - type: input
+    id: version
+    attributes:
+      label: Toolkit version
+      description: Shown on the first line when the toolkit starts.
+      placeholder: "3.0.2"
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version and operating system
+      placeholder: "Python 3.11.7 on macOS 15 / Python 3.6.15 on RHEL 8 over SSH"
+    validations:
+      required: true
+  - type: dropdown
+    id: option
+    attributes:
+      label: Menu option
+      options:
+        - "1 - Site Variable Lookup / Reverse IPv4 Lookup"
+        - "2 - List All Site Variables by Site"
+        - "3 - WAN Network Lookup by IPv4 Subnet"
+        - "4 - SSR Health Snapshot by Site"
+        - "5 - Device Lookup"
+        - "6 - Alarms and Recent Events"
+        - "7 - WAN Peer Path Status"
+        - "8 - Config Drift Check"
+        - "E - Export Last Result"
+        - "Start-up / main menu"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output (redacted)
+      description: The relevant part of the report or the ERROR line, with real names and addresses replaced.
+      render: text

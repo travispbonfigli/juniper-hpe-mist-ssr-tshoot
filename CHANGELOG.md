@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Node 20 deprecation warnings. Added pip caching, a `pyflakes` lint step and a coverage report on the 3.13 job.
 
 ### Documentation
+- Repository polish: `CONTRIBUTING.md` with the read-only rule and the other project rules, GitHub issue templates
+  for bugs and feature requests (with a reminder never to paste tokens or real site data), and a CI status badge
+  in the README.
 - `docs/sample-output` is regenerated from the current release, and the test suite now fails when those files or
   the README excerpts drift from real output (`UPDATE_SAMPLES=1` rewrites them).
 

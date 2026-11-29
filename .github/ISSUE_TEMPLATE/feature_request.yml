@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest a new report or an improvement to an existing option.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The toolkit is **read-only by design**: it only sends HTTPS `GET` requests to the Mist API. Requests that
+        would change Mist (acknowledging alarms, rebooting devices, editing configuration) are out of scope.
+        Check the [roadmap](https://github.com/travispbonfigli/juniper-hpe-mist-ssr-tshoot/blob/main/ROADMAP.md) first; your idea may already be planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What question should the toolkit answer?
+      description: Describe the troubleshooting situation, for example "which sites lost a WAN link in the last hour".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would the report show?
+  - type: input
+    id: endpoint
+    attributes:
+      label: Mist API endpoint (if known)
+      placeholder: "GET /api/v1/orgs/{org_id}/..."

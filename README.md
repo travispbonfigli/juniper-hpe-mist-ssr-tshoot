@@ -4,6 +4,7 @@
 
 **A read-only command-line toolkit that gives NOC engineers fast, clear answers about Juniper Session Smart Routers (SSR) managed by Juniper Mist.**
 
+[![Tests](https://github.com/travispbonfigli/juniper-hpe-mist-ssr-tshoot/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/travispbonfigli/juniper-hpe-mist-ssr-tshoot/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.6%2B-0b1f3a?logo=python&logoColor=white)
 ![Read only](https://img.shields.io/badge/Mist%20API-GET%20only-0e9f8e)
 ![Dependencies](https://img.shields.io/badge/dependencies-requests-0b1f3a)
@@ -272,7 +273,10 @@ UPDATE_SAMPLES=1 python3 tests/test_toolkit.py template_ops_mist_ssr_tshoot_v3.0
 ├── examples/
 │   └── mist_ssr_baseline_example.json     Baseline file for Option 8
 ├── tests/                                 Mocked-API regression tests
+├── .github/                               CI workflow and issue templates
 ├── CHANGELOG.md
+├── CONTRIBUTING.md                        Rules and steps for contributors
+├── ROADMAP.md                             Planned work
 ├── SECURITY.md
 └── LICENSE
 ```
