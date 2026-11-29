@@ -38,7 +38,7 @@ No new menu options, and reports stay the same for normal data.
   v4 still ran on Node 20), pip caching, a `pyflakes` step and a coverage report.
 - [ ] **Export header (S).** Add org ID (never the token), option, run time and tool version to CSV exports as a
   commented first line, in line with the header JSON exports already have.
-- [ ] **Runbook refresh (M).** Rebuild the PDF runbook for 3.0.x: Python 3.6 support, the error safety net, CSV safety
+- [x] **Runbook refresh (M).** *(3.0.3)* Rebuild the PDF runbook for 3.0.x: Python 3.6 support, the error safety net, CSV safety
   and current sample output.
 - [x] **Repository polish (S).** *(3.0.3)* Issue templates, a `CONTRIBUTING.md` that states the read-only rule, a CI badge.
 

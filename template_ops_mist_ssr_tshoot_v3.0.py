@@ -5,7 +5,7 @@
  JUNIPER MIST SSR - NOC TROUBLESHOOTING TOOLKIT
 ==========================================================================
  File           : template_ops_mist_ssr_tshoot_v3.0.py
- Version        : 3.0.2
+ Version        : 3.0.3
  Author         : Travis Bonfigli
  Last Updated   : 2026-11-29
  Audience       : Tier 1 NOC / Network Operations
@@ -242,7 +242,7 @@ MAINTENANCE GUIDANCE
     below and update VERSION in Section B.
 
 CHANGELOG
-    Unreleased
+    3.0.3  2026-11-29  Travis Bonfigli
          - HTTP 429 (rate limit): the retry now waits the time Mist asks for
            in Retry-After (1 to 30 seconds) instead of the fixed 1/2/4 s
            backoff.
@@ -259,6 +259,7 @@ CHANGELOG
            3 and 8 run again quickly within a session. Output is unchanged.
          - Source re-wrapped so no line is over 100 characters; the code
            itself is unchanged (identical syntax tree).
+         - Operator runbook (docs/) rebuilt for 3.0.3.
 
     3.0.2  2026-11-29  Travis Bonfigli
          - CSV export: cells starting with a tab or a carriage return are
@@ -371,7 +372,7 @@ except ImportError:
 # table formatting helpers, and record_result() which stores the last
 # report for export.
 # ----------------------------------------------------------------------------
-VERSION = '3.0.2'
+VERSION = '3.0.3'
 SENSITIVE = ('PASSWORD', 'PASSWD', 'SECRET', 'TOKEN', 'PRIVATE', 'API_KEY', 'CREDENTIAL',
              'AUTH_KEY', 'PSK')
 

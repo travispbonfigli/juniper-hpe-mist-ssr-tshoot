@@ -4,7 +4,7 @@ All notable changes to the Juniper Mist SSR Troubleshooting Toolkit are recorded
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow the
 `VERSION` constant in the script.
 
-## [Unreleased]
+## [3.0.3] - 2026-11-29
 
 ### Changed
 - HTTP 429 (rate limit): retries now wait for the time Mist sends in `Retry-After` (whole seconds or an HTTP
@@ -30,6 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Node 20 deprecation warnings. Added pip caching, a `pyflakes` lint step and a coverage report on the 3.13 job.
 
 ### Documentation
+- Operator runbook rebuilt for 3.0.3: retry notices, API call count, settings cache, Python 3.6 support and current
+  error messages.
 - Repository polish: `CONTRIBUTING.md` with the read-only rule and the other project rules, GitHub issue templates
   for bugs and feature requests (with a reminder never to paste tokens or real site data), and a CI status badge
   in the README.

@@ -103,7 +103,7 @@ addresses.
 
 ```text
 ================================================================
- JUNIPER MIST SSR - NOC TROUBLESHOOTING TOOLKIT v3.0.2
+ JUNIPER MIST SSR - NOC TROUBLESHOOTING TOOLKIT v3.0.3
  READ-ONLY / HTTPS GET ONLY
 ================================================================
  SITE VARIABLES AND NETWORKS
