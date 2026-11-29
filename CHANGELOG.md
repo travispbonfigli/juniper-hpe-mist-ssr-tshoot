@@ -26,6 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Maintenance
 - Source re-wrapped so no line is over 100 characters, with a test that keeps it that way. The parsed code is
   identical to before, so behavior is unchanged.
+- CI: actions updated to their current Node 24 releases (checkout v7, setup-python v7, cache v6), which clears the
+  Node 20 deprecation warnings. Added pip caching, a `pyflakes` lint step and a coverage report on the 3.13 job.
 
 ### Documentation
 - `docs/sample-output` is regenerated from the current release, and the test suite now fails when those files or

@@ -250,6 +250,9 @@ The suite checks report content, masking of secrets, search pagination, export s
 is ever used. Passing a previous release as a second argument also confirms that options 1 to 3 produce
 byte-identical output to that release.
 
+GitHub Actions runs the suite on Python 3.6, 3.9, 3.11 and 3.13 for every push and pull request. The 3.13 job
+also runs `pyflakes` and posts a coverage report for the toolkit script on the run's summary page.
+
 The examples in `docs/sample-output` and in this README are checked against real output on every run. After an
 intended change to a report, regenerate them with:
 

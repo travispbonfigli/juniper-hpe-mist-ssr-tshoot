@@ -16,22 +16,45 @@ jobs:
       matrix:
         python-version: ["3.9", "3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
       - name: Compile check
         run: python -m py_compile template_ops_mist_ssr_tshoot_v3.0.py
       - name: Regression tests (mocked Mist API, no network)
         run: python tests/test_toolkit.py template_ops_mist_ssr_tshoot_v3.0.py
+      - name: Lint (pyflakes)
+        if: matrix.python-version == '3.13'
+        run: |
+          python -m pip install "pyflakes>=3.2,<4"
+          python -m pyflakes template_ops_mist_ssr_tshoot_v3.0.py tests/
+      - name: Coverage report
+        if: matrix.python-version == '3.13'
+        run: |
+          python -m pip install "coverage>=7.6,<8"
+          python -m coverage run --include="*template_ops_mist_ssr_tshoot_v3.0.py" \
+            tests/test_toolkit.py template_ops_mist_ssr_tshoot_v3.0.py
+          python -m coverage report
+          {
+            echo "### Test coverage of the toolkit script"
+            python -m coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
 
   test-python36:
     runs-on: ubuntu-latest
     container: python:3.6-slim
+    env:
+      PIP_CACHE_DIR: /tmp/pip-cache
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: /tmp/pip-cache
+          key: pip-py36-${{ hashFiles('requirements.txt') }}
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
       - name: Compile check

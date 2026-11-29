@@ -34,8 +34,8 @@ No new menu options, and reports stay the same for normal data.
 - [x] **Sample output refresh (S).** *(3.0.3)* `docs/sample-output` still shows v3.0. Regenerate it and add a test that fails
   when it drifts from real output.
 - [x] **Source tidy-up (S).** *(3.0.3)* Bring the ~65 source lines over 100 characters under 100, with a test that enforces it.
-- [ ] **CI tidy-up (S).** `actions/checkout@v4` in the 3.6 job (clears the Node 20 warning), pip caching, a `pyflakes`
-  step and a coverage report.
+- [x] **CI tidy-up (S).** *(3.0.3)* Current Node 24 actions (checkout v7, setup-python v7, cache v6; checkout
+  v4 still ran on Node 20), pip caching, a `pyflakes` step and a coverage report.
 - [ ] **Export header (S).** Add org ID (never the token), option, run time and tool version to CSV exports as a
   commented first line, in line with the header JSON exports already have.
 - [ ] **Runbook refresh (M).** Rebuild the PDF runbook for 3.0.x: Python 3.6 support, the error safety net, CSV safety
