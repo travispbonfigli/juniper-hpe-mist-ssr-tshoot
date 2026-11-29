@@ -333,6 +333,70 @@ class HealthSweep(unittest.TestCase):
         self.assertEqual(rows['PHX-BRANCH-03']['verdict'], 'NO SSR')
 
 
+class AuditLog(unittest.TestCase):
+    def logs_calls(self, api):
+        return [c for c in api.calls if c[1] == '/api/v1/orgs/{}/logs'.format(M.ORG)]
+
+    def test_all_sites_newest_first(self):
+        out, api = run(NEW_MOD, 'org_audit_log', ['', '', ''])
+        save('opt10_all', out)
+        self.assertIn('ORG AUDIT LOG | ALL SITES', out)
+        self.assertIn('WINDOW: last 24h (11-28 13:00 to 11-29 13:00)  |  CHANGES: 4', out)
+        order = [out.index(t) for t in ('RADIUS_SECRET', 'Assigned device', 'BRANCH-SSR-STANDARD',
+                                        'firmware')]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('(ORG)', out)
+        self.assertNotIn('ATL-CORP-LAN', out)        # older than 24 hours
+        (call,) = self.logs_calls(api)
+        q = call[2]
+        self.assertEqual((q['sort'], q['page'], int(q['end']) - int(q['start'])),
+                         ('-timestamp', '1', 24 * 3600))
+        self.assertNotIn('site_id', q)
+        self.assertEqual(NEW_MOD.LAST_RESULT['option'], 'OPTION 10')
+        self.assertEqual(len(NEW_MOD.LAST_RESULT['rows']), 4)
+
+    def test_before_after_never_shown_or_exported(self):
+        out, _ = run(NEW_MOD, 'org_audit_log', ['168', '', ''])
+        self.assertNotIn('not-a-real-secret', out)
+        self.assertNotIn('198.51.100.7', out)        # source IP is not shown
+        dump = json.dumps(NEW_MOD.LAST_RESULT['rows'])
+        self.assertNotIn('not-a-real-secret', dump)
+        self.assertEqual(set(NEW_MOD.LAST_RESULT['rows'][0]),
+                         {'time', 'admin', 'site', 'site_id', 'change'})
+
+    def test_site_and_text_filters(self):
+        out, api = run(NEW_MOD, 'org_audit_log', ['168', 'hq', 'FIRMWARE'])
+        save('opt10_site_filter', out)
+        self.assertIn('ORG AUDIT LOG | HQ-DATACENTER', out)
+        self.assertIn('CHANGES: 1  |  FILTER: "FIRMWARE"', out)
+        self.assertEqual(self.logs_calls(api)[0][2]['site_id'], M.S_HQ)
+        run(NEW_MOD, 'org_audit_log', ['168', '', 'sam sample'])
+        self.assertEqual(len(NEW_MOD.LAST_RESULT['rows']), 2)
+        run(NEW_MOD, 'org_audit_log', ['168', '', 'dal-branch-02'])   # site name matches too
+        self.assertEqual([r['admin'] for r in NEW_MOD.LAST_RESULT['rows']], ['Sam Sample'])
+        out, _ = run(NEW_MOD, 'org_audit_log', ['', '', 'zzz'])
+        self.assertIn('No changes recorded in this window matching the filter.', out)
+
+    def test_pagination_and_page_limit(self):
+        with mock.patch.object(NEW_MOD, 'AUDIT_PAGE_SIZE', 2):
+            out, api = run(NEW_MOD, 'org_audit_log', ['168', '', ''])
+            self.assertEqual([c[2]['page'] for c in self.logs_calls(api)], ['1', '2', '3'])
+            self.assertIn('CHANGES: 5', out)
+            self.assertNotIn('NOTE: Only the newest', out)
+            with mock.patch.object(NEW_MOD, 'AUDIT_MAX_PAGES', 2):
+                out, api = run(NEW_MOD, 'org_audit_log', ['168', '', ''])
+            self.assertEqual(len(self.logs_calls(api)), 2)
+            self.assertIn('CHANGES: 4', out)
+            self.assertIn('NOTE: Only the newest 4 entries were read', out)
+
+    def test_cancel(self):
+        out, api = run(NEW_MOD, 'org_audit_log', ['q'])
+        self.assertEqual(api.calls, [])
+        out, api = run(NEW_MOD, 'org_audit_log', ['', 'q'])
+        self.assertNotIn('ORG AUDIT LOG |', out)
+        self.assertEqual(self.logs_calls(api), [])
+
+
 class Drift(unittest.TestCase):
     def test_reference_site(self):
         out, _ = run(NEW_MOD, 'config_drift_check', ['1', 'atl', 'ALL'])
@@ -398,7 +462,8 @@ class Export(unittest.TestCase):
                                           ('OPTION 5', 'device_lookup', ['HQ-DC']),
                                           ('OPTION 6', 'alarms_and_events', ['hq', '', '']),
                                           ('OPTION 8', 'config_drift_check', ['1', 'atl', 'ALL']),
-                                          ('OPTION 9', 'org_health_sweep', ['a'])):
+                                          ('OPTION 9', 'org_health_sweep', ['a']),
+                                          ('OPTION 10', 'org_audit_log', ['168', '', ''])):
                     run(NEW_MOD, func, inputs)
                     self.assertEqual(NEW_MOD.LAST_RESULT['option'], opt)
                     self.assertTrue(NEW_MOD.LAST_RESULT['rows'])
@@ -675,6 +740,7 @@ class Robustness(unittest.TestCase):
         ('peer_path_status', ['hq']), ('peer_path_status', ['ALL']),
         ('config_drift_check', ['1', '1', 'ALL']),
         ('org_health_sweep', ['a']), ('org_health_sweep', ['p']),
+        ('org_audit_log', ['', '', '']), ('org_audit_log', ['168', 'hq', 'a']),
     ]
 
     def attempt(self, func, inputs, api):
@@ -698,7 +764,7 @@ class Robustness(unittest.TestCase):
                 return M.MockMist.__call__(self, session, url, params=params, **kw)
         for code in (401, 403, 404, 429, 500):
             for only in ('/sites', '/inventory', '/stats/devices', '/setting', '/alarms',
-                         '/events', '/vpn_peers', '/gatewaytemplates', '/networks'):
+                         '/events', '/vpn_peers', '/gatewaytemplates', '/networks', '/logs'):
                 for func, inputs in self.OPTIONS:
                     with self.subTest(code=code, endpoint=only, option=func):
                         self.attempt(func, inputs, Status(code, only))
@@ -776,6 +842,7 @@ DOC_SCENARIOS = [
     ('opt7_all', 'peer_path_status', ['ALL']),
     ('opt8_reference', 'config_drift_check', ['1', 'atl', 'ALL']),
     ('opt9_all', 'org_health_sweep', ['a']),
+    ('opt10_all', 'org_audit_log', ['', '', '']),
 ]
 
 

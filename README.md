@@ -39,6 +39,7 @@ anything**: every request it makes is an HTTPS `GET`.
 | **7** | WAN peer path status | UP / DEGRADED / DOWN for every peer path, with latency, loss, jitter and MOS, per site or org-wide |
 | **9** | Org-wide health sweep | Every site on one screen, worst first: SSRs connected, WAN ports down, peer paths down or degraded and critical alarms. CRITICAL when an SSR is not connected; ATTENTION for any other finding |
 | **8** | Config drift check | Site variables against a reference site or a baseline file: missing, empty, invalid, placeholder values |
+| **10** | Org audit log | Who changed what and when, org-wide or for one site, over up to 7 days, with a text filter. Shows the change message only, never before/after config |
 | **E** | Export | Save the last report as CSV or JSON for a ticket |
 
 **Built for operators**
@@ -119,6 +120,7 @@ addresses.
    [9] Org-Wide Health Sweep
  COMPLIANCE AND REPORTING
    [8] Config Drift Check (Site Variables)
+   [10] Org Audit Log (Recent Changes)
    [E] Export Last Result (CSV / JSON)
 ----------------------------------------------------------------
    [Q] Quit
@@ -172,6 +174,29 @@ addresses.
 </details>
 
 <details>
+<summary><b>Option 10: org audit log, all sites, last 24 hours</b></summary>
+
+```text
+ ORG AUDIT LOG | ALL SITES
+ WINDOW: last 24h (11-28 13:00 to 11-29 13:00)  |  CHANGES: 4
+====================================================================================================
+ TIME                 ADMIN                       SITE              CHANGE
+ ---------------------------------------------------------------------------------------------------
+ 2026-11-29 12:49:59  Alex Example                HQ-DATACENTER     Updated site setting:
+                                                                    RADIUS_SECRET
+ 2026-11-29 11:30:00  Sam Sample                  DAL-BRANCH-02     Assigned device DAL-BR02-SSR1 to
+                                                                    site DAL-Branch-02
+ 2026-11-29 11:00:00  Alex Example                (ORG)             Updated gateway template
+                                                                    BRANCH-SSR-STANDARD: port_config
+                                                                    ge-0/0/1 changed from ISP-B-LTE
+                                                                    to ISP-B-BROADBAND for every
+                                                                    branch using this template
+ 2026-11-29 04:40:00  noc-automation@example.com  HQ-DATACENTER     Upgraded HQ-DC-SSR-B firmware to
+                                                                    6.3.0-107.r1
+```
+</details>
+
+<details>
 <summary><b>Option 7: WAN peer paths, organization-wide problems only</b></summary>
 
 ```text
@@ -213,9 +238,9 @@ computer. Existing files are never overwritten.
 
 | Endpoint (all `GET`) | Options |
 |---|---|
-| `/api/v1/orgs/{org_id}/sites` | 1-9 |
-| `/api/v1/orgs/{org_id}/inventory?type=gateway` | 1-9 |
-| `/api/v1/orgs/{org_id}/stats/devices?type=gateway&fields=*` | 1-9 |
+| `/api/v1/orgs/{org_id}/sites` | 1-10 |
+| `/api/v1/orgs/{org_id}/inventory?type=gateway` | 1-10 |
+| `/api/v1/orgs/{org_id}/stats/devices?type=gateway&fields=*` | 1-10 |
 | `/api/v1/sites/{site_id}/setting` | 1, 2, 3, 8 |
 | `/api/v1/orgs/{org_id}/networks` | 3 |
 | `/api/v1/orgs/{org_id}/gatewaytemplates` | 3, 5 |
@@ -225,6 +250,7 @@ computer. Existing files are never overwritten.
 | `/api/v1/sites/{site_id}/devices/events/search` | 6 |
 | `/api/v1/orgs/{org_id}/stats/vpn_peers/search` | 7, 9 |
 | `/api/v1/orgs/{org_id}/alarms/search` | 9 |
+| `/api/v1/orgs/{org_id}/logs` | 10 |
 
 When Mist rate-limits a request (HTTP 429), the toolkit waits the time Mist asks for (1 to 30 seconds) and
 retries; server errors (HTTP 5xx) are retried after 1, 2 and 4 seconds, and a dropped connection or timeout is
@@ -236,7 +262,7 @@ retried once after 2 seconds. Each retry prints one line, so a pause never looks
  Connection to Mist lost (Timeout), retrying in 2s (retry 1 of 1) ...
 ```
 
-Options 4 to 9 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
+Options 4 to 10 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
 uses 1,000 calls or more (20% of Mist's default limit of 5,000 calls per hour), a note says so, so large
 org-wide scans can be spaced out. Option 9 uses org-level requests only (about five, whatever the number of
 sites), so it is safe to run at the start of every shift.

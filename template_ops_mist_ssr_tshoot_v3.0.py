@@ -147,6 +147,12 @@ MENU OPTIONS
         Flags MISSING, EMPTY and INVALID values (FAIL), placeholders and
         stray whitespace (WARN), and variables not in the baseline (INFO).
 
+    [10] ORG AUDIT LOG (RECENT CHANGES)
+        Who changed what, and when: the Mist audit log for a window
+        (default 24 hours, maximum 7 days), for all sites or one site,
+        with an optional text filter. Newest first. Only each entry's
+        message is shown; before/after configuration is never printed.
+
     [E] EXPORT LAST RESULT (CSV / JSON)
         Save the most recent report to a CSV or JSON file in the current
         directory for a ticket. Existing files are never overwritten;
@@ -178,14 +184,16 @@ HOW THE DATA FLOWS
                 org alarm search -> count per site -> print worst first.
     Option 8 -> baseline (reference site settings or JSON file) -> GET each
                 target site's settings -> check -> print summary + detail.
+    Option 10-> window + sites + SSR inventory -> pick site or all ->
+                page through the org audit log -> filter -> print.
     Export   -> write the stored rows of the last report to CSV or JSON.
 
 MIST ENDPOINTS USED (ALL READ-ONLY HTTP GET)
     Endpoint                                               Used by option
     -----------------------------------------------------  --------------
-    GET /api/v1/orgs/{org_id}/sites                         1-9
-    GET /api/v1/orgs/{org_id}/inventory?type=gateway        1-9
-    GET /api/v1/orgs/{org_id}/stats/devices?type=gateway    1-9
+    GET /api/v1/orgs/{org_id}/sites                         1-10
+    GET /api/v1/orgs/{org_id}/inventory?type=gateway        1-10
+    GET /api/v1/orgs/{org_id}/stats/devices?type=gateway    1-10
         &fields=*
     GET /api/v1/sites/{site_id}/setting                     1, 2, 3, 8
     GET /api/v1/orgs/{org_id}/networks                      3
@@ -196,6 +204,7 @@ MIST ENDPOINTS USED (ALL READ-ONLY HTTP GET)
     GET /api/v1/sites/{site_id}/devices/events/search       6
     GET /api/v1/orgs/{org_id}/stats/vpn_peers/search        7, 9
     GET /api/v1/orgs/{org_id}/alarms/search                 9
+    GET /api/v1/orgs/{org_id}/logs                          10
 
     List endpoints are paginated with page/limit query parameters; search
     endpoints are followed through their "next" links (Section C).
@@ -242,6 +251,7 @@ SOURCE LAYOUT (matches the SECTION banners in this file)
     L. Option 7: WAN peer path status
     L2. Option 9: org-wide health sweep
     M. Option 8: config drift check
+    M2. Option 10: org audit log (recent changes)
     N. Export last result to CSV or JSON
     O. Main menu and program entry point
 
@@ -265,6 +275,10 @@ CHANGELOG
            alarm is open. Export rows carry the reason. All sites or
            problem sites only. Org-level API calls only (five, plus pages
            for large orgs), never one per site.
+         - NEW [10] Org audit log: who changed what and when, for a window
+           of up to 7 days, all sites or one, with a text filter. Shows
+           only the message; before/after configuration is never shown.
+         - pick_site() gains blank_all (Enter = all sites) for Option 10.
 
     3.0.3  2026-11-29  Travis Bonfigli
          - HTTP 429 (rate limit): the retry now waits the time Mist asks for
@@ -392,7 +406,7 @@ except ImportError:
 # SENSITIVE: Upper-case keywords. Any site variable whose NAME contains one
 #            of them is masked on screen and skipped by reverse-IP search.
 #            Add a keyword here to protect another class of variable.
-# Also here: report width and thresholds for Options 4-9, timestamp and
+# Also here: report width and thresholds for Options 4-10, timestamp and
 # table formatting helpers, and record_result() which stores the last
 # report for export.
 # ----------------------------------------------------------------------------
@@ -424,7 +438,7 @@ def display(value):
     return str(value)
 
 # ---------------------------------------------------------------------------
-# Report layout and threshold settings (Options 4 to 9)
+# Report layout and threshold settings (Options 4 to 10)
 # ---------------------------------------------------------------------------
 WIDTH = 100                      # Width of every report rule and table.
 EVENT_WINDOW_DEFAULT_HOURS = 24  # Option 6 default look-back window.
@@ -665,7 +679,7 @@ class MistClient(object):
             raise ValueError('MIST_HOST must be an HTTPS origin, e.g. https://api.mist.com')
         self.host = host.rstrip('/')
         self.org = org
-        # HTTP requests sent so far, retries included (shown after options 4-9).
+        # HTTP requests sent so far, retries included (shown after options 4-10).
         self.calls = 0
         # Mist expects 'Authorization: Token <api_token>'. The token lives only
         # in the session headers and is never printed or logged.
@@ -995,7 +1009,7 @@ def variable_lookup(client):
 #   clip()               -> trims text to fit a fixed-width table column.
 #   print_site_menu()    -> the numbered site-selection table for Option 2.
 #   load_sites()         -> organization sites in the standard sort order.
-#   pick_site()          -> site chooser (number / name / L / ALL) for 4-8.
+#   pick_site()          -> site chooser (number / name / L / ALL) for 4-10.
 #   device_status(), device_name(), norm_mac() -> small device helpers.
 # ----------------------------------------------------------------------------
 def merged_gateways(client):
@@ -1178,8 +1192,11 @@ def print_site_list(ordered, by_site, indexes):
                  for i in indexes])
 
 
-def pick_site(ordered, by_site, allow_all=False):
+def pick_site(ordered, by_site, allow_all=False, blank_all=False):
     """Ask the operator to choose one site; return it, 'ALL', or None.
+
+    With blank_all=True (Option 10), pressing Enter at the prompt means
+    every site and returns 'ALL'; Q still cancels.
 
     Accepted input:
         a site number          -> the numbered site (same numbers as Option 2)
@@ -1194,9 +1211,13 @@ def pick_site(ordered, by_site, allow_all=False):
         return None
     prompt = '\nSite number or name{}, L=list sites, Q=cancel: '.format(
         ', ALL=all sites' if allow_all else '')
+    if blank_all:
+        prompt = '\nSite number or name (Enter=all sites), L=list sites, Q=cancel: '
     while True:
         raw = input(prompt).strip()
         low = raw.casefold()
+        if blank_all and low in ('', 'all'):
+            return 'ALL'
         if low in ('', 'q', 'quit'):
             return None
         if allow_all and low == 'all':
@@ -2499,6 +2520,112 @@ def config_drift_check(client):
 
 
 # ============================================================================
+# SECTION M2 | OPTION 10: ORG AUDIT LOG (RECENT CHANGES)
+# ============================================================================
+# Menu option [10]. "What changed?": the Mist audit log of admin actions
+# (who changed what, and when) for the whole org or one site, newest first.
+# GET /orgs/{org}/logs is a page/limit list sorted by -timestamp; at most
+# AUDIT_MAX_PAGES pages are read so a busy week cannot exhaust the hourly
+# API limit.
+# Data safety: audit entries carry "before" and "after" copies of the
+# changed configuration, which can include secrets. Only the one-line
+# message is shown or exported; before/after are never printed or saved.
+# ----------------------------------------------------------------------------
+AUDIT_PAGE_SIZE = 100            # Option 10: entries per request.
+AUDIT_MAX_PAGES = 20             # Option 10: at most 2,000 entries per run.
+
+
+def org_audit_log(client):
+    """Option 10: list recent admin changes from the Mist org audit log.
+
+    1. Pick a time window (default 24 hours, max 7 days), a site (Enter =
+       all sites) and an optional text filter.
+    2. GET /orgs/{org}/logs with start/end (and site_id for one site),
+       newest first, page by page up to AUDIT_MAX_PAGES.
+    3. Keep entries whose message, admin or site contains the filter text
+       (case-insensitive), and print TIME / ADMIN / SITE / CHANGE."""
+    title_block('OPTION 10 | ORG AUDIT LOG (RECENT CHANGES)')
+    hours = ask_hours()
+    if hours is None:
+        return
+    print(' Loading organization sites and SSR inventory...')
+    ordered = load_sites(client)
+    by_site = load_ssr_inventory(client)
+    site = pick_site(ordered, by_site, blank_all=True)
+    if site is None:
+        return
+    text = input('Filter text in change, admin or site (Enter=no filter): ').strip()
+    end = int(time.time())
+    start = end - hours * 3600
+    params = {'start': start, 'end': end, 'sort': '-timestamp'}
+    scope = 'ALL SITES'
+    if site != 'ALL':
+        params['site_id'] = str(site['id'])
+        scope = str(site.get('name') or 'UNNAMED SITE').upper()
+    print(' Reading the audit log for {} (last {}h)...'.format(scope, hours))
+
+    # --- Step 2: page through the audit log --------------------------------
+    path = '/api/v1/orgs/{}/logs'.format(client.org)
+    entries = []
+    truncated = False
+    for page in range(1, AUDIT_MAX_PAGES + 1):
+        query = dict(params)
+        query.update({'page': page, 'limit': AUDIT_PAGE_SIZE})
+        payload = client.get(path, query)
+        batch = payload.get('results') if isinstance(payload, dict) else None
+        if not isinstance(batch, list):
+            raise RuntimeError('Unexpected audit log response structure')
+        entries.extend(batch)
+        total = as_number(payload.get('total'))
+        if not batch or len(batch) < AUDIT_PAGE_SIZE or (total and len(entries) >= total):
+            break
+    else:
+        truncated = True
+
+    # --- Step 3: filter, sort and print --------------------------------------
+    site_names = {str(s['id']): str(s.get('name') or 'UNNAMED SITE').upper() for s in ordered}
+
+    def site_of(entry):
+        sid = entry.get('site_id')
+        return site_names.get(str(sid), 'SITE ' + str(sid)) if sid else '(ORG)'
+    rows = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        row = {'time': fmt_time(entry.get('timestamp')),
+               'admin': str(entry.get('admin_name') or '-'), 'site': site_of(entry),
+               'site_id': str(entry.get('site_id') or ''),
+               'change': ' '.join(str(entry.get('message') or '-').split()),
+               'sort': as_number(entry.get('timestamp'))}
+        if text and not any(text.casefold() in row[k].casefold()
+                            for k in ('change', 'admin', 'site')):
+            continue
+        rows.append(row)
+    rows.sort(key=lambda r: -r['sort'])
+    for row in rows:
+        del row['sort']
+    title_block('ORG AUDIT LOG | {}'.format(scope),
+                'WINDOW: last {}h ({} to {})  |  CHANGES: {}{}'.format(
+                    hours, fmt_time(start)[5:16], fmt_time(end)[5:16], len(rows),
+                    '  |  FILTER: "{}"'.format(clip(text, 20)) if text else ''))
+    if rows:
+        print_table([('TIME', 19), ('ADMIN', 26), ('SITE', 16), ('CHANGE', None)],
+                    [(r['time'], r['admin'], r['site'], r['change']) for r in rows], wrap=True)
+    else:
+        print(' No changes recorded in this window{}.'.format(
+            ' matching the filter' if text else ''))
+    if truncated:
+        print('\n NOTE: Only the newest {:,} entries were read; shorten the window or pick a site.'
+              .format(AUDIT_PAGE_SIZE * AUDIT_MAX_PAGES))
+    print('=' * WIDTH)
+    print(' Times shown in {}. Configuration before/after values are never shown.'.format(
+        local_zone()))
+    print(' Read-only audit log check complete.\n')
+    record_result('OPTION 10', 'Org audit log - {} - last {}h{}'.format(
+        scope, hours, ' - filter "{}"'.format(text) if text else ''), rows)
+
+
+# ============================================================================
 # SECTION N | EXPORT LAST RESULT TO CSV OR JSON
 # ============================================================================
 # Menu option [E]. Saves the most recent report (any option) to a local file
@@ -2598,12 +2725,13 @@ MENU = (
         ('9', 'Org-Wide Health Sweep', org_health_sweep))),
     ('COMPLIANCE AND REPORTING', (
         ('8', 'Config Drift Check (Site Variables)', config_drift_check),
+        ('10', 'Org Audit Log (Recent Changes)', org_audit_log),
         ('E', 'Export Last Result (CSV / JSON)', export_last_result))),
 )
 
 # Options that print the API CALLS footer (see print_api_calls()).
 COUNTED_OPTIONS = (ssr_health_snapshot, device_lookup, alarms_and_events, peer_path_status,
-                   config_drift_check, org_health_sweep)
+                   config_drift_check, org_health_sweep, org_audit_log)
 
 
 def print_main_menu():
@@ -2625,7 +2753,7 @@ def print_main_menu():
 
 
 # Mist allows 5,000 API calls per hour per organization by default. Options
-# 4 to 9 report how many calls they used, and warn above API_CALL_WARN (20%
+# 4 to 10 report how many calls they used, and warn above API_CALL_WARN (20%
 # of that hour) so an operator can space out large org-wide scans. Options 1
 # to 3 keep their established output unchanged.
 MIST_HOURLY_LIMIT = 5000
@@ -2633,7 +2761,7 @@ API_CALL_WARN = 1000
 
 
 def print_api_calls(count):
-    """Print the API call footer after options 4 to 9."""
+    """Print the API call footer after options 4 to 10."""
     print(' API CALLS: {}'.format(count))
     if count >= API_CALL_WARN:
         print(' NOTE: this run used about {}% of the Mist limit of {:,} calls per hour.'.format(

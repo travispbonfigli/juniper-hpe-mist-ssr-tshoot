@@ -18,6 +18,7 @@ READ-ONLY: HTTPS GET requests only. No configuration changes.
    [9] Org-Wide Health Sweep
  COMPLIANCE AND REPORTING
    [8] Config Drift Check (Site Variables)
+   [10] Org Audit Log (Recent Changes)
    [E] Export Last Result (CSV / JSON)
 ----------------------------------------------------------------
    [Q] Quit

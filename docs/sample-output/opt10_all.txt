@@ -1,0 +1,32 @@
+
+====================================================================================================
+ OPTION 10 | ORG AUDIT LOG (RECENT CHANGES)
+====================================================================================================
+Time window in hours (1-168) [24]: 
+ Loading organization sites and SSR inventory...
+
+Site number or name (Enter=all sites), L=list sites, Q=cancel: 
+Filter text in change, admin or site (Enter=no filter): 
+ Reading the audit log for ALL SITES (last 24h)...
+
+====================================================================================================
+ ORG AUDIT LOG | ALL SITES
+ WINDOW: last 24h (11-28 13:00 to 11-29 13:00)  |  CHANGES: 4
+====================================================================================================
+ TIME                 ADMIN                       SITE              CHANGE
+ ---------------------------------------------------------------------------------------------------
+ 2026-11-29 12:49:59  Alex Example                HQ-DATACENTER     Updated site setting:
+                                                                    RADIUS_SECRET
+ 2026-11-29 11:30:00  Sam Sample                  DAL-BRANCH-02     Assigned device DAL-BR02-SSR1 to
+                                                                    site DAL-Branch-02
+ 2026-11-29 11:00:00  Alex Example                (ORG)             Updated gateway template
+                                                                    BRANCH-SSR-STANDARD: port_config
+                                                                    ge-0/0/1 changed from ISP-B-LTE
+                                                                    to ISP-B-BROADBAND for every
+                                                                    branch using this template
+ 2026-11-29 04:40:00  noc-automation@example.com  HQ-DATACENTER     Upgraded HQ-DC-SSR-B firmware to
+                                                                    6.3.0-107.r1
+====================================================================================================
+ Times shown in UTC. Configuration before/after values are never shown.
+ Read-only audit log check complete.
+

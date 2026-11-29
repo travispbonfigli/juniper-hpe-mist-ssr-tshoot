@@ -112,6 +112,26 @@ EVENTS = {S_HQ: [
     {'timestamp': NOW - 9000, 'mac': '90ec77000003', 'type': 'GW_ARP_RESOLVED', 'text': 'ARP resolved for 172.16.0.1 on ge-0/0/0'},
 ]}
 
+# Org audit log: fictional admins only (example.com). before/after carry a
+# fake secret so tests can prove it is never printed or exported.
+AUDIT = [
+    {'id': 'lg1', 'org_id': ORG, 'site_id': S_HQ, 'timestamp': NOW - 600.5, 'admin_id': 'ad1',
+     'admin_name': 'Alex Example', 'src_ip': '198.51.100.7',
+     'message': 'Updated site setting: RADIUS_SECRET', 'before': {'RADIUS_SECRET': 'not-a-real-secret'},
+     'after': {'RADIUS_SECRET': 'not-a-real-secret-2'}},
+    {'id': 'lg2', 'org_id': ORG, 'site_id': S_DAL, 'timestamp': NOW - 5400, 'admin_id': 'ad2',
+     'admin_name': 'Sam Sample',
+     'message': 'Assigned device DAL-BR02-SSR1 to site DAL-Branch-02'},
+    {'id': 'lg3', 'org_id': ORG, 'site_id': None, 'timestamp': NOW - 7200, 'admin_id': 'ad1',
+     'admin_name': 'Alex Example',
+     'message': 'Updated gateway template BRANCH-SSR-STANDARD: port_config ge-0/0/1 changed from '
+                'ISP-B-LTE to ISP-B-BROADBAND for every branch using this template'},
+    {'id': 'lg4', 'org_id': ORG, 'site_id': S_HQ, 'timestamp': NOW - 30000, 'admin_id': 'ad3',
+     'admin_name': 'noc-automation@example.com', 'message': 'Upgraded HQ-DC-SSR-B firmware to 6.3.0-107.r1'},
+    {'id': 'lg5', 'org_id': ORG, 'site_id': S_ATL, 'timestamp': NOW - 200000, 'admin_id': 'ad2',
+     'admin_name': 'Sam Sample', 'message': 'Created WAN network ATL-CORP-LAN'},
+]
+
 
 def peer(site, router, port, peer_router, peer_port, up, lat, loss, jit, mos):
     return {'site_id': site, 'router_name': router, 'port_id': port, 'peer_router_name': peer_router,
@@ -186,6 +206,12 @@ class MockMist(object):
             return Resp(200, self.page(NETWORKS, q))
         if path == o + '/gatewaytemplates':
             return Resp(200, self.page(TEMPLATES, q))
+        if path == o + '/logs':
+            items = [e for e in AUDIT if int(q['start']) <= e['timestamp'] <= int(q['end'])
+                     and ('site_id' not in q or e['site_id'] == q['site_id'])]
+            items.sort(key=lambda e: -e['timestamp'])
+            return Resp(200, {'results': self.page(items, q), 'total': len(items),
+                              'start': int(q['start']), 'end': int(q['end']), 'limit': int(q['limit'])})
         if path == o + '/alarms/search':
             items = [dict(a, site_id=sid) for sid, site_alarms in sorted(ALARMS.items())
                      for a in site_alarms if int(q['start']) <= a['last_seen'] <= int(q['end'])]

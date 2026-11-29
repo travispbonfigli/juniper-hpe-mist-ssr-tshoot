@@ -16,6 +16,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Option 9 uses org-level requests only (sites, gateway inventory, gateway stats, one peer path search and one
   `GET /api/v1/orgs/{org_id}/alarms/search`), so its cost does not grow with the number of sites. It ends with
   the `API CALLS` footer. Options 1 to 3 are unchanged.
+- New option `[10] Org Audit Log (Recent Changes)` in the COMPLIANCE AND REPORTING group: who changed what and
+  when, from `GET /api/v1/orgs/{org_id}/logs`. Choose a window (default 24 hours, up to 7 days), all sites
+  (Enter) or one site, and an optional text filter on the change, admin or site. Newest first, with the change
+  message wrapped; exportable with `[E]` and followed by the `API CALLS` footer. At most 2,000 entries are read
+  per run.
+- Option 10 shows and exports only each entry's message, admin, site and time. The before/after configuration
+  copies in audit entries, which can hold secrets, are never printed or exported.
 
 ## [3.0.3] - 2026-11-29
 
