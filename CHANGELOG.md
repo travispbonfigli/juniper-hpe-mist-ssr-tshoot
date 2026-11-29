@@ -9,10 +9,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 - HTTP 429 (rate limit): retries now wait for the time Mist sends in `Retry-After` (whole seconds or an HTTP
   date, kept between 1 and 30 seconds) instead of the fixed 1 / 2 / 4 s backoff, which stays the fallback when
-  the header is missing or unreadable. A wait over 5 seconds prints one line so the pause is not mistaken for
-  a hang.
+  the header is missing or unreadable.
 - A dropped connection or a timeout is retried once after 2 seconds. A second failure ends with a one-line
   `could not reach Mist` error. TLS certificate and proxy errors are never retried.
+- Every retry now prints one line saying why and for how long, for example
+  `Mist rate limit hit, waiting 4s (retry 1 of 3) ...`, `Mist server error 503, waiting 2s (retry 1 of 3) ...` or
+  `Connection to Mist lost (Timeout), retrying in 2s (retry 1 of 1) ...`. A site-scan counter on screen is
+  cleared first, so nothing is overprinted. Output is unchanged when no retry happens.
 
 ### Added
 - Options 4 to 8 end with `API CALLS: n` (requests sent, retries included), and a note when one run uses 20% or

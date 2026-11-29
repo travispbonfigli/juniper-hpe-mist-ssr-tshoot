@@ -201,6 +201,16 @@ computer. Existing files are never overwritten.
 | `/api/v1/sites/{site_id}/devices/events/search` | 6 |
 | `/api/v1/orgs/{org_id}/stats/vpn_peers/search` | 7 |
 
+When Mist rate-limits a request (HTTP 429), the toolkit waits the time Mist asks for (1 to 30 seconds) and
+retries; server errors (HTTP 5xx) are retried after 1, 2 and 4 seconds, and a dropped connection or timeout is
+retried once after 2 seconds. Each retry prints one line, so a pause never looks like a hang:
+
+```text
+ Mist rate limit hit, waiting 4s (retry 1 of 3) ...
+ Mist server error 503, waiting 2s (retry 2 of 3) ...
+ Connection to Mist lost (Timeout), retrying in 2s (retry 1 of 1) ...
+```
+
 Options 4 to 8 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
 uses 1,000 calls or more (20% of Mist's default limit of 5,000 calls per hour), a note says so, so large
 org-wide scans can be spaced out.

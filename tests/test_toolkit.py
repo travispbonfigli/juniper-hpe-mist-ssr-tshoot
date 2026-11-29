@@ -104,6 +104,12 @@ LEGACY = [
 ]
 
 
+def without_notices(text):
+    """Remove retry notice lines, which appear only when a request is retried."""
+    return ''.join(l for l in text.splitlines(True)
+                   if not re.match(r' (Mist rate limit hit|Mist server error \d+|Connection to Mist lost)', l))
+
+
 class Legacy(unittest.TestCase):
     """Options 1-3 must produce byte-identical output to the previous release."""
 
@@ -114,11 +120,19 @@ class Legacy(unittest.TestCase):
             with self.subTest(name):
                 new, api_new = run(NEW_MOD, func, inputs, M.MockMist(**kw))
                 old, api_old = run(OLD_MOD, func, inputs, M.MockMist(**kw))
-                self.assertEqual(new, old)
+                # Retry notices (3.0.3) appear only when Mist misbehaves; the
+                # report itself must not change.
+                self.assertEqual(without_notices(new), without_notices(old))
+                if 'flaky' not in kw:
+                    self.assertEqual(new, old)
                 self.assertEqual(api_new.calls, api_old.calls)
                 save(name, new)
 
     def test_expected_content(self):
+        flaky = {'flaky': {'/api/v1/sites/{}/setting'.format(M.S_HQ): 2}}
+        out, _ = run(NEW_MOD, 'variable_lookup', ['SITE_CODE'], M.MockMist(**flaky))
+        self.assertEqual(out.count(' Mist server error 503, waiting'), 2)
+        self.assertIn(' Mist server error 503, waiting 2s (retry 2 of 3) ...', out)
         out, _ = run(NEW_MOD, 'variable_lookup', ['LOCAL_WEB_SERVER'])
         self.assertIn('MATCHES: 4 | SITES CHECKED: 5/5', out)
         out, _ = run(NEW_MOD, 'variable_lookup', ['10.20.1.1'])
@@ -342,7 +356,7 @@ class RateLimit(unittest.TestCase):
                 waits, out, result = self.waits_for([header])
                 self.assertEqual(waits, [expected])
                 self.assertEqual(result, {'ok': True})
-                self.assertEqual('waiting' in out, expected > 5)
+                self.assertEqual(out, ' Mist rate limit hit, waiting {}s (retry 1 of 3) ...\n'.format(expected))
 
     def test_fallback_backoff_and_attempt_limit(self):
         waits, _, result = self.waits_for([{}, {'Retry-After': 'x'}, {}], final=429)
@@ -353,7 +367,28 @@ class RateLimit(unittest.TestCase):
     def test_long_wait_message(self):
         waits, out, _ = self.waits_for([{'Retry-After': '12'}])
         self.assertEqual(waits, [12])
-        self.assertIn('Mist rate limit reached; waiting 12s ...', out)
+        self.assertEqual(out, ' Mist rate limit hit, waiting 12s (retry 1 of 3) ...\n')
+
+    def test_backoff_notices_number_each_retry(self):
+        waits, out, _ = self.waits_for([{}, {}, {}], final=429)
+        self.assertEqual(out, ' Mist rate limit hit, waiting 1s (retry 1 of 3) ...\n'
+                              ' Mist rate limit hit, waiting 2s (retry 2 of 3) ...\n'
+                              ' Mist rate limit hit, waiting 4s (retry 3 of 3) ...\n')
+
+    def test_server_error_notice(self):
+        class R(object):
+            def __init__(self, code):
+                self.status_code, self.headers = code, {}
+
+            def json(self):
+                return {'ok': True}
+        replies = [R(503), R(500), R(200)]
+        out = io.StringIO()
+        with mock.patch.object(requests.Session, 'get', lambda s, url, **kw: replies.pop(0)), \
+                mock.patch.object(NEW_MOD.time, 'sleep', lambda s: None), contextlib.redirect_stdout(out):
+            NEW_MOD.MistClient('https://api.mist.com', M.ORG, M.TOKEN).get('/api/v1/self')
+        self.assertEqual(out.getvalue(), ' Mist server error 503, waiting 1s (retry 1 of 3) ...\n'
+                                         ' Mist server error 500, waiting 2s (retry 2 of 3) ...\n')
 
 
 class NetworkRetry(unittest.TestCase):
@@ -373,8 +408,9 @@ class NetworkRetry(unittest.TestCase):
             if isinstance(item, Exception):
                 raise item
             return R()
+        self.out = io.StringIO()
         with mock.patch.object(requests.Session, 'get', fake_get), \
-                mock.patch.object(NEW_MOD.time, 'sleep', waits.append):
+                mock.patch.object(NEW_MOD.time, 'sleep', waits.append), contextlib.redirect_stdout(self.out):
             client = NEW_MOD.MistClient('https://api.mist.com', M.ORG, M.TOKEN)
             try:
                 return client.get('/api/v1/self'), calls, waits
@@ -385,6 +421,8 @@ class NetworkRetry(unittest.TestCase):
         result, calls, waits = self.attempt([requests.exceptions.ReadTimeout('slow'), 'ok'])
         self.assertEqual(result, {'ok': True})
         self.assertEqual((len(calls), waits), (2, [2]))
+        self.assertEqual(self.out.getvalue(),
+                         ' Connection to Mist lost (Timeout), retrying in 2s (retry 1 of 1) ...\n')
 
     def test_two_connection_errors_fail_cleanly(self):
         result, calls, waits = self.attempt([requests.ConnectionError('reset'),
@@ -393,6 +431,8 @@ class NetworkRetry(unittest.TestCase):
         self.assertIn('could not reach Mist (ConnectionError)', str(result))
         self.assertNotIn('\n', str(result))
         self.assertEqual((len(calls), waits), (2, [2]))
+        self.assertEqual(self.out.getvalue(),
+                         ' Connection to Mist lost (ConnectionError), retrying in 2s (retry 1 of 1) ...\n')
 
     def test_tls_and_proxy_errors_not_retried(self):
         for exc in (requests.exceptions.SSLError('bad cert'),
@@ -401,6 +441,24 @@ class NetworkRetry(unittest.TestCase):
                 result, calls, waits = self.attempt([exc, 'ok'])
                 self.assertIs(type(result), type(exc))
                 self.assertEqual((len(calls), waits), (1, []))
+                self.assertEqual(self.out.getvalue(), '')
+
+    def test_notice_never_overprints_progress(self):
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+        term = Terminal()
+        with mock.patch.object(sys, 'stdout', term):
+            NEW_MOD.progress(1, 5)
+            NEW_MOD.retry_notice('Mist server error 503, waiting 1s (retry 1 of 3) ...')
+            NEW_MOD.progress(2, 5)
+            NEW_MOD.finish_progress()
+        text = term.getvalue()
+        before, after = text.split(' Mist server error 503')
+        self.assertTrue(before.endswith('\r'))                 # counter cleared, cursor at column 0
+        self.assertEqual(before.rsplit('\r', 2)[-2], ' ' * 38)  # ...by overwriting it with spaces
+        self.assertTrue(after.startswith(', waiting 1s (retry 1 of 3) ...\n\r  Scanning site   2 of 5'))
+        self.assertFalse(NEW_MOD.PROGRESS_ACTIVE)
 
 
 class SettingsCache(unittest.TestCase):

@@ -245,8 +245,11 @@ CHANGELOG
     Unreleased
          - HTTP 429 (rate limit): the retry now waits the time Mist asks for
            in Retry-After (1 to 30 seconds) instead of the fixed 1/2/4 s
-           backoff. A wait over 5 seconds prints one line so the pause is
-           not mistaken for a hang.
+           backoff.
+         - Every retry prints one line saying why and for how long, e.g.
+           "Mist rate limit hit, waiting 4s (retry 1 of 3) ...", "Mist
+           server error 503, waiting 2s (retry 1 of 3) ..." or "Connection
+           to Mist lost (Timeout), retrying in 2s (retry 1 of 1) ...".
          - A dropped connection or timeout is retried once after 2 seconds.
            TLS certificate and proxy errors still fail at once.
          - Options 4 to 8 end with "API CALLS: n" (requests sent, retries
@@ -573,6 +576,23 @@ def local_zone():
 # No other HTTP verb is used anywhere, which is what keeps the tool
 # read-only. Keep all future API access inside these three methods.
 # ----------------------------------------------------------------------------
+# True while progress() has a single-line counter drawn on a terminal.
+PROGRESS_ACTIVE = False
+
+
+def retry_notice(message):
+    """Tell the operator about a retry, on its own line.
+
+    If the one-line site counter from progress() is on screen, it is
+    cleared first so the notice never overprints it; the counter is drawn
+    again on the next progress() update."""
+    global PROGRESS_ACTIVE
+    if PROGRESS_ACTIVE and sys.stdout.isatty():
+        sys.stdout.write('\r' + (' ' * 38) + '\r')
+    PROGRESS_ACTIVE = False
+    print(' ' + message)
+
+
 def retry_wait(response, default):
     """Return the seconds to wait after an HTTP 429 from Mist.
 
@@ -654,6 +674,9 @@ class MistClient(object):
                     raise RuntimeError('Mist GET {} failed: could not reach Mist ({})'.format(
                         path, type(exc).__name__))
                 network_retried = True
+                kind = 'Timeout' if isinstance(exc, requests.Timeout) else 'ConnectionError'
+                retry_notice('Connection to Mist lost ({}), retrying in 2s '
+                             '(retry 1 of 1) ...'.format(kind))
                 time.sleep(2)
                 continue
             # 429 = Mist rate limit; 5xx = transient cloud error. Back off for
@@ -662,8 +685,11 @@ class MistClient(object):
                 wait = min(2 ** attempt, 8)
                 if response.status_code == 429:
                     wait = retry_wait(response, wait)
-                    if wait > 5:
-                        print(' Mist rate limit reached; waiting {}s ...'.format(wait))
+                    reason = 'Mist rate limit hit'
+                else:
+                    reason = 'Mist server error {}'.format(response.status_code)
+                retry_notice('{}, waiting {}s (retry {} of 3) ...'.format(
+                    reason, wait, attempt + 1))
                 time.sleep(wait)
                 continue
             # Any other non-2xx status stops here. Common causes for operators:
@@ -1271,10 +1297,12 @@ def progress(index, total):
     When stdout is redirected to a file or pipe, carriage returns are not
     useful; emit only occasional newline-delimited progress checkpoints.
     """
+    global PROGRESS_ACTIVE
     if sys.stdout.isatty():
         message = '  Scanning site {:>3} of {:<3} ...'.format(index, total)
         sys.stdout.write('\r' + message.ljust(38))
         sys.stdout.flush()
+        PROGRESS_ACTIVE = True
     elif index == 1 or index == total or index % 20 == 0:
         print('  Scanning site {} of {} ...'.format(index, total))
 
@@ -1286,9 +1314,11 @@ def finish_progress():
     Do not print literal ``\\r`` or ``\\n`` text: those are two-character
     strings and will visibly accumulate across the operator's terminal.
     """
+    global PROGRESS_ACTIVE
     if sys.stdout.isatty():
         sys.stdout.write('\r' + (' ' * 38) + '\r')
         sys.stdout.flush()
+    PROGRESS_ACTIVE = False
 
 
 
