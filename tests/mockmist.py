@@ -186,6 +186,10 @@ class MockMist(object):
             return Resp(200, self.page(NETWORKS, q))
         if path == o + '/gatewaytemplates':
             return Resp(200, self.page(TEMPLATES, q))
+        if path == o + '/alarms/search':
+            items = [dict(a, site_id=sid) for sid, site_alarms in sorted(ALARMS.items())
+                     for a in site_alarms if int(q['start']) <= a['last_seen'] <= int(q['end'])]
+            return Resp(200, self.search(items, path, q))
         if path == o + '/stats/vpn_peers/search':
             items = [p for p in PEERS if 'site_id' not in q or p['site_id'] == q['site_id']]
             return Resp(200, self.search(items, path, q, size=3))

@@ -242,6 +242,72 @@ class PeerPaths(unittest.TestCase):
             self.assertEqual(client.search('/api/v1/x'), ([1, 2], False))
 
 
+class HealthSweep(unittest.TestCase):
+    def test_all_sites(self):
+        out, api = run(NEW_MOD, 'org_health_sweep', ['a'])
+        save('opt9_all', out)
+        self.assertIn('SITES: 5  |  CRITICAL: 2  |  ATTENTION: 1  |  OK: 1  |  NO SSR: 1', out)
+        names = ('DAL-BRANCH-02', 'DEN-BRANCH-04', 'HQ-DATACENTER', 'ATL-BRANCH-01', 'PHX-BRANCH-03')
+        lines = [l.split() for l in out.splitlines() if l.split()[:1] and l.split()[0] in names]
+        self.assertEqual([l[0] for l in lines], ['DAL-BRANCH-02', 'DEN-BRANCH-04', 'HQ-DATACENTER',
+                                                 'ATL-BRANCH-01', 'PHX-BRANCH-03'])
+        hq = [l for l in lines if l[0] == 'HQ-DATACENTER'][0]
+        self.assertEqual(hq[1:], ['2/2', '1', '1', '/', '1', '1', 'ATTENTION'])
+        # Org-level requests only: never a per-site call.
+        paths = {c[1] for c in api.calls}
+        self.assertFalse([p for p in paths if p.startswith('/api/v1/sites/')])
+        self.assertEqual(paths, {'/api/v1/orgs/{}/{}'.format(M.ORG, p) for p in (
+            'sites', 'inventory', 'stats/devices', 'stats/vpn_peers/search', 'alarms/search')})
+        alarm_call = [c for c in api.calls if c[1].endswith('/alarms/search')][0]
+        self.assertEqual(int(alarm_call[2]['end']) - int(alarm_call[2]['start']), 24 * 3600)
+        self.assertEqual(NEW_MOD.LAST_RESULT['option'], 'OPTION 9')
+        self.assertEqual(len(NEW_MOD.LAST_RESULT['rows']), 5)
+
+    def test_problems_only_and_cancel(self):
+        out, _ = run(NEW_MOD, 'org_health_sweep', ['x', 'p'])
+        save('opt9_problems', out)
+        self.assertIn('Enter A, P or Q.', out)
+        self.assertIn('PROBLEM SITES ONLY', out)
+        self.assertIn('ATL-BRANCH-01', out)        # OK verdict, but a degraded peer path
+        self.assertNotIn('PHX-BRANCH-03', out)     # no SSR, nothing wrong
+        self.assertEqual(len(NEW_MOD.LAST_RESULT['rows']), 4)
+        out, api = run(NEW_MOD, 'org_health_sweep', ['q'])
+        self.assertNotIn('HEALTH SWEEP |', out)
+        self.assertEqual(api.calls, [])
+
+    def test_clean_org(self):
+        class Healthy(M.MockMist):
+            def __call__(self, session, url, params=None, **kw):
+                resp = M.MockMist.__call__(self, session, url, params=params, **kw)
+                data = resp.json()
+                if url.endswith('/stats/devices'):
+                    for d in data:
+                        d['status'] = 'connected'
+                        d['if_stat'] = {}
+                if url.endswith(('/vpn_peers/search', '/alarms/search')):
+                    data.pop('next', None)
+                    data['results'] = []
+                return M.Resp(resp.status_code, data)
+        out, _ = run(NEW_MOD, 'org_health_sweep', ['p'], Healthy())
+        self.assertIn('No problems found', out)
+        self.assertIn('CRITICAL: 0  |  ATTENTION: 0  |  OK: 4  |  NO SSR: 1', out)
+
+    def test_acked_resolved_and_minor_alarms_not_counted(self):
+        alarms = {M.S_ATL: [
+            {'id': 'x1', 'type': 't', 'severity': 'critical', 'count': 1, 'acked': True,
+             'timestamp': M.NOW - 60, 'last_seen': M.NOW - 60},
+            {'id': 'x2', 'type': 't', 'severity': 'critical', 'count': 1, 'acked': False,
+             'status': 'resolved', 'timestamp': M.NOW - 60, 'last_seen': M.NOW - 60},
+            {'id': 'x3', 'type': 't', 'severity': 'major', 'count': 1, 'acked': False,
+             'timestamp': M.NOW - 60, 'last_seen': M.NOW - 60},
+            {'id': 'x4', 'type': 't', 'severity': 'CRITICAL', 'count': 1, 'acked': False,
+             'status': 'open', 'timestamp': M.NOW - 60, 'last_seen': M.NOW - 60}]}
+        with mock.patch.object(M, 'ALARMS', alarms):
+            run(NEW_MOD, 'org_health_sweep', ['a'])
+        atl = [r for r in NEW_MOD.LAST_RESULT['rows'] if r['site'] == 'ATL-BRANCH-01'][0]
+        self.assertEqual(atl['critical_alarms'], 1)
+
+
 class Drift(unittest.TestCase):
     def test_reference_site(self):
         out, _ = run(NEW_MOD, 'config_drift_check', ['1', 'atl', 'ALL'])
@@ -306,7 +372,8 @@ class Export(unittest.TestCase):
                                           ('OPTION 4', 'ssr_health_snapshot', ['hq']),
                                           ('OPTION 5', 'device_lookup', ['HQ-DC']),
                                           ('OPTION 6', 'alarms_and_events', ['hq', '', '']),
-                                          ('OPTION 8', 'config_drift_check', ['1', 'atl', 'ALL'])):
+                                          ('OPTION 8', 'config_drift_check', ['1', 'atl', 'ALL']),
+                                          ('OPTION 9', 'org_health_sweep', ['a'])):
                     run(NEW_MOD, func, inputs)
                     self.assertEqual(NEW_MOD.LAST_RESULT['option'], opt)
                     self.assertTrue(NEW_MOD.LAST_RESULT['rows'])
@@ -520,7 +587,7 @@ class SettingsCache(unittest.TestCase):
 class MainMenu(unittest.TestCase):
     def test_menu_dispatch(self):
         api = M.MockMist()
-        feed = iter(['9', '4', 'hq', '', '5', 'TX1022AF0001', '', 'q'])
+        feed = iter(['x', '4', 'hq', '', '5', 'TX1022AF0001', '', 'q'])
         out = io.StringIO()
         env = {'MIST_ORG_ID': M.ORG, 'MIST_API_TOKEN': M.TOKEN}
         with mock.patch.dict(os.environ, env), \
@@ -582,6 +649,7 @@ class Robustness(unittest.TestCase):
         ('device_lookup', ['HQ']), ('alarms_and_events', ['hq', '', '']),
         ('peer_path_status', ['hq']), ('peer_path_status', ['ALL']),
         ('config_drift_check', ['1', '1', 'ALL']),
+        ('org_health_sweep', ['a']), ('org_health_sweep', ['p']),
     ]
 
     def attempt(self, func, inputs, api):
@@ -682,6 +750,7 @@ DOC_SCENARIOS = [
     ('opt6_hq', 'alarms_and_events', ['hq', '', '']),
     ('opt7_all', 'peer_path_status', ['ALL']),
     ('opt8_reference', 'config_drift_check', ['1', 'atl', 'ALL']),
+    ('opt9_all', 'org_health_sweep', ['a']),
 ]
 
 

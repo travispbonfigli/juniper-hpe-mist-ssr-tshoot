@@ -4,6 +4,17 @@ All notable changes to the Juniper Mist SSR Troubleshooting Toolkit are recorded
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow the
 `VERSION` constant in the script.
 
+## [Unreleased]
+
+### Added
+- New option `[9] Org-Wide Health Sweep` in the SSR HEALTH AND STATUS group: every site on one screen with SSRs
+  connected / assigned, WAN ports down, peer paths down / degraded, unacknowledged critical alarms in the last 24
+  hours, and a verdict (CRITICAL / ATTENTION / OK / NO SSR) using the Option 4 rules. Sorted worst first, then by
+  name, with a count per verdict at the top. Choose all sites or problem sites only; exportable with `[E]`.
+- Option 9 uses org-level requests only (sites, gateway inventory, gateway stats, one peer path search and one
+  `GET /api/v1/orgs/{org_id}/alarms/search`), so its cost does not grow with the number of sites. It ends with
+  the `API CALLS` footer. Options 1 to 3 are unchanged.
+
 ## [3.0.3] - 2026-11-29
 
 ### Changed

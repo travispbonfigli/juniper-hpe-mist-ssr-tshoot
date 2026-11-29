@@ -44,7 +44,7 @@ No new menu options, and reports stay the same for normal data.
 
 New read-only reports that answer "what changed?" and "is it the WAN or the router?".
 
-- [ ] **Org-wide health sweep (M).** New option: every site in one table with SSRs connected / disconnected, WAN
+- [x] **Org-wide health sweep (M).** *(option [9], unreleased)* New option: every site in one table with SSRs connected / disconnected, WAN
   ports down, peer paths down and critical alarms. The start-of-shift view.
 - [ ] **Org audit log (M).** `GET /api/v1/orgs/{org_id}/logs`: who changed what and when, filtered by site, device
   or time window.

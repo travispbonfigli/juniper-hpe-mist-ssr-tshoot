@@ -15,6 +15,7 @@ READ-ONLY: HTTPS GET requests only. No configuration changes.
    [5] Device Lookup (Serial / MAC / Hostname)
    [6] Alarms and Recent Events
    [7] WAN Peer Path Status
+   [9] Org-Wide Health Sweep
  COMPLIANCE AND REPORTING
    [8] Config Drift Check (Site Variables)
    [E] Export Last Result (CSV / JSON)

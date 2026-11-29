@@ -37,6 +37,7 @@ anything**: every request it makes is an HTTPS `GET`.
 | **5** | Device lookup | Find any SSR by serial, MAC (any format) or hostname, including unassigned inventory |
 | **6** | Alarms and recent events | Unacknowledged alarms by severity and the latest gateway events, for a site or one SSR |
 | **7** | WAN peer path status | UP / DEGRADED / DOWN for every peer path, with latency, loss, jitter and MOS, per site or org-wide |
+| **9** | Org-wide health sweep | Every site on one screen, worst first: SSRs connected, WAN ports down, peer paths down or degraded, critical alarms and a verdict |
 | **8** | Config drift check | Site variables against a reference site or a baseline file: missing, empty, invalid, placeholder values |
 | **E** | Export | Save the last report as CSV or JSON for a ticket |
 
@@ -115,6 +116,7 @@ addresses.
    [5] Device Lookup (Serial / MAC / Hostname)
    [6] Alarms and Recent Events
    [7] WAN Peer Path Status
+   [9] Org-Wide Health Sweep
  COMPLIANCE AND REPORTING
    [8] Config Drift Check (Site Variables)
    [E] Export Last Result (CSV / JSON)
@@ -124,6 +126,23 @@ addresses.
 </details>
 
 <details open>
+<summary><b>Option 9: org-wide health sweep</b></summary>
+
+```text
+ ORG-WIDE HEALTH SWEEP | ALL SITES
+ SITES: 5  |  CRITICAL: 2  |  ATTENTION: 1  |  OK: 1  |  NO SSR: 1
+====================================================================================================
+ SITE                                SSRs    WAN DOWN  PATHS DOWN/DEG  CRIT ALARMS  VERDICT
+ ---------------------------------------------------------------------------------------------------
+ DAL-BRANCH-02                       0/1     2         1 / 0           0            CRITICAL
+ DEN-BRANCH-04                       0/1     0         0 / 0           0            CRITICAL
+ HQ-DATACENTER                       2/2     1         1 / 1           1            ATTENTION
+ ATL-BRANCH-01                       1/1     0         0 / 1           0            OK
+ PHX-BRANCH-03                       0/0     0         0 / 0           0            NO SSR
+```
+</details>
+
+<details>
 <summary><b>Option 4: SSR health snapshot</b></summary>
 
 ```text
@@ -190,9 +209,9 @@ computer. Existing files are never overwritten.
 
 | Endpoint (all `GET`) | Options |
 |---|---|
-| `/api/v1/orgs/{org_id}/sites` | 1-8 |
-| `/api/v1/orgs/{org_id}/inventory?type=gateway` | 1-8 |
-| `/api/v1/orgs/{org_id}/stats/devices?type=gateway&fields=*` | 1-8 |
+| `/api/v1/orgs/{org_id}/sites` | 1-9 |
+| `/api/v1/orgs/{org_id}/inventory?type=gateway` | 1-9 |
+| `/api/v1/orgs/{org_id}/stats/devices?type=gateway&fields=*` | 1-9 |
 | `/api/v1/sites/{site_id}/setting` | 1, 2, 3, 8 |
 | `/api/v1/orgs/{org_id}/networks` | 3 |
 | `/api/v1/orgs/{org_id}/gatewaytemplates` | 3, 5 |
@@ -200,7 +219,8 @@ computer. Existing files are never overwritten.
 | `/api/v1/sites/{site_id}/stats/devices?type=gateway` | 4 |
 | `/api/v1/sites/{site_id}/alarms/search` | 6 |
 | `/api/v1/sites/{site_id}/devices/events/search` | 6 |
-| `/api/v1/orgs/{org_id}/stats/vpn_peers/search` | 7 |
+| `/api/v1/orgs/{org_id}/stats/vpn_peers/search` | 7, 9 |
+| `/api/v1/orgs/{org_id}/alarms/search` | 9 |
 
 When Mist rate-limits a request (HTTP 429), the toolkit waits the time Mist asks for (1 to 30 seconds) and
 retries; server errors (HTTP 5xx) are retried after 1, 2 and 4 seconds, and a dropped connection or timeout is
@@ -212,9 +232,10 @@ retried once after 2 seconds. Each retry prints one line, so a pause never looks
  Connection to Mist lost (Timeout), retrying in 2s (retry 1 of 1) ...
 ```
 
-Options 4 to 8 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
+Options 4 to 9 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
 uses 1,000 calls or more (20% of Mist's default limit of 5,000 calls per hour), a note says so, so large
-org-wide scans can be spaced out.
+org-wide scans can be spaced out. Option 9 uses org-level requests only (about five, whatever the number of
+sites), so it is safe to run at the start of every shift.
 
 Site settings (`/setting`) are kept in memory for 5 minutes, so running options 1, 2, 3 or 8 again in the same
 session does not re-read every site. Nothing is written to disk, and failed reads are never kept.

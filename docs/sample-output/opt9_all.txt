@@ -1,0 +1,26 @@
+
+====================================================================================================
+ OPTION 9 | ORG-WIDE HEALTH SWEEP
+====================================================================================================
+Show [A]ll sites or [P]roblem sites only, Q=cancel [A]: a
+ Loading organization sites and SSR inventory...
+ Loading peer path statistics and alarms for all sites...
+
+====================================================================================================
+ ORG-WIDE HEALTH SWEEP | ALL SITES
+ SITES: 5  |  CRITICAL: 2  |  ATTENTION: 1  |  OK: 1  |  NO SSR: 1
+====================================================================================================
+ SITE                                SSRs    WAN DOWN  PATHS DOWN/DEG  CRIT ALARMS  VERDICT
+ ---------------------------------------------------------------------------------------------------
+ DAL-BRANCH-02                       0/1     2         1 / 0           0            CRITICAL
+ DEN-BRANCH-04                       0/1     0         0 / 0           0            CRITICAL
+ HQ-DATACENTER                       2/2     1         1 / 1           1            ATTENTION
+ ATL-BRANCH-01                       1/1     0         0 / 1           0            OK
+ PHX-BRANCH-03                       0/0     0         0 / 0           0            NO SSR
+
+ SSRs = connected / assigned. VERDICT uses the Option 4 rules: CRITICAL = an SSR is
+ not connected, ATTENTION = a WAN port is not up. CRIT ALARMS = unacknowledged critical
+ alarms in the last 24h. Use options 4, 6 and 7 for detail on one site.
+====================================================================================================
+ Read-only health sweep complete.
+

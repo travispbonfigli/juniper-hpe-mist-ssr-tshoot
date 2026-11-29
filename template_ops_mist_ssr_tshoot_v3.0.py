@@ -131,6 +131,13 @@ MENU OPTIONS
         jitter and MOS, or ALL for an organization-wide list of paths that
         are DOWN or DEGRADED (thresholds in Section B).
 
+    [9] ORG-WIDE HEALTH SWEEP
+        Every site on one screen, worst first: SSRs connected, WAN ports
+        down, peer paths down/degraded, unacknowledged critical alarms in
+        the last 24 hours, and the Option 4 verdict. Choose all sites or
+        problem sites only. Uses org-level requests only (five, plus
+        extra pages for very large results), however many sites exist.
+
     COMPLIANCE AND REPORTING
     [8] CONFIG DRIFT CHECK (SITE VARIABLES)
         Compare one site or ALL sites against a baseline: a known-good
@@ -165,6 +172,8 @@ HOW THE DATA FLOWS
                 site alarms and gateway events -> print both.
     Option 7 -> sites + SSR inventory -> pick site or ALL -> search org
                 peer path statistics -> classify and print.
+    Option 9 -> sites + SSR inventory -> one org peer path search and one
+                org alarm search -> count per site -> print worst first.
     Option 8 -> baseline (reference site settings or JSON file) -> GET each
                 target site's settings -> check -> print summary + detail.
     Export   -> write the stored rows of the last report to CSV or JSON.
@@ -172,9 +181,9 @@ HOW THE DATA FLOWS
 MIST ENDPOINTS USED (ALL READ-ONLY HTTP GET)
     Endpoint                                               Used by option
     -----------------------------------------------------  --------------
-    GET /api/v1/orgs/{org_id}/sites                         1-8
-    GET /api/v1/orgs/{org_id}/inventory?type=gateway        1-8
-    GET /api/v1/orgs/{org_id}/stats/devices?type=gateway    1-8
+    GET /api/v1/orgs/{org_id}/sites                         1-9
+    GET /api/v1/orgs/{org_id}/inventory?type=gateway        1-9
+    GET /api/v1/orgs/{org_id}/stats/devices?type=gateway    1-9
         &fields=*
     GET /api/v1/sites/{site_id}/setting                     1, 2, 3, 8
     GET /api/v1/orgs/{org_id}/networks                      3
@@ -183,7 +192,8 @@ MIST ENDPOINTS USED (ALL READ-ONLY HTTP GET)
     GET /api/v1/sites/{site_id}/stats/devices?type=gateway  4
     GET /api/v1/sites/{site_id}/alarms/search               6
     GET /api/v1/sites/{site_id}/devices/events/search       6
-    GET /api/v1/orgs/{org_id}/stats/vpn_peers/search        7
+    GET /api/v1/orgs/{org_id}/stats/vpn_peers/search        7, 9
+    GET /api/v1/orgs/{org_id}/alarms/search                 9
 
     List endpoints are paginated with page/limit query parameters; search
     endpoints are followed through their "next" links (Section C).
@@ -195,6 +205,7 @@ STATUS VALUES
         UNKNOWN       SSRs exist, but Mist did not report a definitive state.
         NO SSR        No gateway is assigned to the site in Mist inventory.
     SSR health (Option 4):   OK / ATTENTION / CRITICAL
+    Site health (Option 9):  CRITICAL / ATTENTION / OK / NO SSR
     Peer path (Option 7):    UP / DEGRADED / DOWN
     Drift result (Option 8): PASS / WARN / FAIL
 
@@ -227,6 +238,7 @@ SOURCE LAYOUT (matches the SECTION banners in this file)
     J. Option 5: device lookup by serial, MAC or hostname
     K. Option 6: alarms and recent events
     L. Option 7: WAN peer path status
+    L2. Option 9: org-wide health sweep
     M. Option 8: config drift check
     N. Export last result to CSV or JSON
     O. Main menu and program entry point
@@ -242,6 +254,13 @@ MAINTENANCE GUIDANCE
     below and update VERSION in Section B.
 
 CHANGELOG
+    Unreleased
+         - NEW [9] Org-wide health sweep: every site on one screen, worst
+           first, with SSRs connected, WAN ports down, peer paths down or
+           degraded, critical alarms (last 24h) and the Option 4 verdict.
+           All sites or problem sites only. Org-level API calls only
+           (five, plus pages for large orgs), never one per site.
+
     3.0.3  2026-11-29  Travis Bonfigli
          - HTTP 429 (rate limit): the retry now waits the time Mist asks for
            in Retry-After (1 to 30 seconds) instead of the fixed 1/2/4 s
@@ -368,7 +387,7 @@ except ImportError:
 # SENSITIVE: Upper-case keywords. Any site variable whose NAME contains one
 #            of them is masked on screen and skipped by reverse-IP search.
 #            Add a keyword here to protect another class of variable.
-# Also here: report width and thresholds for Options 4-8, timestamp and
+# Also here: report width and thresholds for Options 4-9, timestamp and
 # table formatting helpers, and record_result() which stores the last
 # report for export.
 # ----------------------------------------------------------------------------
@@ -400,7 +419,7 @@ def display(value):
     return str(value)
 
 # ---------------------------------------------------------------------------
-# Report layout and threshold settings (Options 4 to 8)
+# Report layout and threshold settings (Options 4 to 9)
 # ---------------------------------------------------------------------------
 WIDTH = 100                      # Width of every report rule and table.
 EVENT_WINDOW_DEFAULT_HOURS = 24  # Option 6 default look-back window.
@@ -641,7 +660,7 @@ class MistClient(object):
             raise ValueError('MIST_HOST must be an HTTPS origin, e.g. https://api.mist.com')
         self.host = host.rstrip('/')
         self.org = org
-        # HTTP requests sent so far, retries included (shown after options 4-8).
+        # HTTP requests sent so far, retries included (shown after options 4-9).
         self.calls = 0
         # Mist expects 'Authorization: Token <api_token>'. The token lives only
         # in the session headers and is never printed or logged.
@@ -2112,6 +2131,136 @@ def peer_path_status(client):
 
 
 # ============================================================================
+# SECTION L2 | OPTION 9: ORG-WIDE HEALTH SWEEP
+# ============================================================================
+# Menu option [9]. The start-of-shift view: every site on one screen with
+# its SSRs connected, WAN ports down, peer paths down or degraded, and
+# critical alarms. Built from five org-level requests whatever the number
+# of sites (plus extra pages for very large results): sites, gateway
+# inventory, gateway stats, one peer path search and one alarm search.
+# No per-site requests are made.
+#   ssr_verdict()       -> Option 4's OK / ATTENTION / CRITICAL for one SSR.
+#   org_health_sweep()  -> the interactive option itself.
+# ----------------------------------------------------------------------------
+SWEEP_ALARM_HOURS = 24           # Option 9: critical alarms in the last 24 hours.
+VERDICT_RANK = {'CRITICAL': 0, 'ATTENTION': 1, 'OK': 2, 'NO SSR': 3}
+
+
+def ssr_verdict(dev):
+    """Return (verdict, wan_ports_not_up) using the Option 4 rules.
+
+    CRITICAL  -> the SSR is not reporting connected
+    ATTENTION -> connected, but one or more WAN ports are not up
+    OK        -> connected and every reported WAN port is up"""
+    down = len([p for p in wan_ports(dev) if p[2] != 'UP'])
+    if device_status(dev) not in ('CONNECTED', 'ONLINE'):
+        return 'CRITICAL', down
+    return ('ATTENTION' if down else 'OK'), down
+
+
+def org_health_sweep(client):
+    """Option 9: one health line per site for the whole organization.
+
+    1. Ask for all sites or problem sites only.
+    2. Load sites and the merged SSR inventory (org gateway statistics
+       carry status and WAN ports, so no per-site request is needed).
+    3. One org peer path search and one org alarm search (last
+       SWEEP_ALARM_HOURS hours); both are counted per site.
+    4. Site VERDICT is the worst Option 4 verdict of its SSRs; NO SSR when
+       none is assigned. Sorted worst first, then by name. A site is a
+       problem when its verdict is not OK, or it has a peer path down or
+       degraded, or an unacknowledged critical alarm."""
+    title_block('OPTION 9 | ORG-WIDE HEALTH SWEEP')
+    while True:
+        mode = input('Show [A]ll sites or [P]roblem sites only, Q=cancel [A]: ').strip().lower()
+        if mode in ('', 'a', 'all', 'p', 'problems'):
+            break
+        if mode in ('q', 'quit'):
+            return
+        print(' Enter A, P or Q.')
+    problems_only = mode.startswith('p')
+    print(' Loading organization sites and SSR inventory...')
+    ordered = load_sites(client)
+    by_site = load_ssr_inventory(client)
+    print(' Loading peer path statistics and alarms for all sites...')
+    paths, paths_cut = client.search(
+        '/api/v1/orgs/{}/stats/vpn_peers/search'.format(client.org), {'limit': 1000})
+    end = int(time.time())
+    start = end - SWEEP_ALARM_HOURS * 3600
+    alarms, alarms_cut = client.search('/api/v1/orgs/{}/alarms/search'.format(client.org),
+                                       {'start': start, 'end': end, 'limit': 1000})
+
+    # --- Step 3: count peer paths and critical alarms per site -------------
+    path_counts = {}
+    for path in paths:
+        if isinstance(path, dict):
+            state = path_state(path)
+            if state != 'UP':
+                key = (str(path.get('site_id')), state)
+                path_counts[key] = path_counts.get(key, 0) + 1
+    critical = {}
+    for alarm in alarms:
+        if (isinstance(alarm, dict) and not alarm.get('acked')
+                and str(alarm.get('severity') or '').lower() == 'critical'
+                and str(alarm.get('status') or 'open').lower() != 'resolved'):
+            critical[str(alarm.get('site_id'))] = critical.get(str(alarm.get('site_id')), 0) + 1
+
+    # --- Step 4: one row per site --------------------------------------------
+    rows = []
+    for site in ordered:
+        sid = str(site['id'])
+        routers = by_site.get(sid, [])
+        verdicts = [ssr_verdict(d) for d in routers]
+        verdict = (min((v for v, _ in verdicts), key=VERDICT_RANK.get) if verdicts else 'NO SSR')
+        not_connected = [device_name(d) for d in routers
+                         if device_status(d) not in ('CONNECTED', 'ONLINE')]
+        rows.append({'site': str(site.get('name') or 'UNNAMED SITE').upper(), 'site_id': sid,
+                     'ssrs_connected': len(routers) - len(not_connected),
+                     'ssrs_total': len(routers),
+                     'wan_ports_down': sum(n for _, n in verdicts),
+                     'paths_down': path_counts.get((sid, 'DOWN'), 0),
+                     'paths_degraded': path_counts.get((sid, 'DEGRADED'), 0),
+                     'critical_alarms': critical.get(sid, 0), 'verdict': verdict,
+                     'not_connected': ', '.join(sorted(not_connected, key=str.casefold))})
+    rows.sort(key=lambda r: (VERDICT_RANK[r['verdict']], r['site'].casefold(), r['site_id']))
+    counts = {}
+    for row in rows:
+        counts[row['verdict']] = counts.get(row['verdict'], 0) + 1
+
+    def problem(row):
+        return (row['verdict'] not in ('OK', 'NO SSR') or row['paths_down']
+                or row['paths_degraded'] or row['critical_alarms'])
+    shown = [r for r in rows if problem(r)] if problems_only else rows
+
+    title_block('ORG-WIDE HEALTH SWEEP | {}'.format(
+        'PROBLEM SITES ONLY' if problems_only else 'ALL SITES'),
+        'SITES: {}  |  CRITICAL: {}  |  ATTENTION: {}  |  OK: {}  |  NO SSR: {}'.format(
+            len(rows), counts.get('CRITICAL', 0), counts.get('ATTENTION', 0),
+            counts.get('OK', 0), counts.get('NO SSR', 0)))
+    if not rows:
+        print(' No sites were returned for this organization.')
+    elif not shown:
+        print(' No problems found: every site with an SSR is OK, with no peer path down or'
+              ' degraded\n and no critical alarm.')
+    else:
+        print_table([('SITE', 34), ('SSRs', 6), ('WAN DOWN', 8), ('PATHS DOWN/DEG', 14),
+                     ('CRIT ALARMS', 11), ('VERDICT', None)],
+                    [(r['site'], '{}/{}'.format(r['ssrs_connected'], r['ssrs_total']),
+                      r['wan_ports_down'], '{} / {}'.format(r['paths_down'], r['paths_degraded']),
+                      r['critical_alarms'], r['verdict']) for r in shown])
+    print('\n SSRs = connected / assigned. VERDICT uses the Option 4 rules: CRITICAL = an SSR is')
+    print(' not connected, ATTENTION = a WAN port is not up. CRIT ALARMS = unacknowledged critical')
+    print(' alarms in the last {}h. Use options 4, 6 and 7 for detail on one site.'.format(
+        SWEEP_ALARM_HOURS))
+    if paths_cut or alarms_cut:
+        print(' NOTE: Result limit reached; peer path or alarm counts may be incomplete.')
+    print('=' * WIDTH)
+    print(' Read-only health sweep complete.\n')
+    record_result('OPTION 9', 'Org-wide health sweep - {}'.format(
+        'problem sites' if problems_only else 'all sites'), shown)
+
+
+# ============================================================================
 # SECTION M | OPTION 8: CONFIG DRIFT CHECK (SITE VARIABLES)
 # ============================================================================
 # Menu option [8]. Compares site variables against a baseline and flags
@@ -2425,7 +2574,8 @@ MENU = (
         ('4', 'SSR Health Snapshot by Site', ssr_health_snapshot),
         ('5', 'Device Lookup (Serial / MAC / Hostname)', device_lookup),
         ('6', 'Alarms and Recent Events', alarms_and_events),
-        ('7', 'WAN Peer Path Status', peer_path_status))),
+        ('7', 'WAN Peer Path Status', peer_path_status),
+        ('9', 'Org-Wide Health Sweep', org_health_sweep))),
     ('COMPLIANCE AND REPORTING', (
         ('8', 'Config Drift Check (Site Variables)', config_drift_check),
         ('E', 'Export Last Result (CSV / JSON)', export_last_result))),
@@ -2433,7 +2583,7 @@ MENU = (
 
 # Options that print the API CALLS footer (see print_api_calls()).
 COUNTED_OPTIONS = (ssr_health_snapshot, device_lookup, alarms_and_events, peer_path_status,
-                   config_drift_check)
+                   config_drift_check, org_health_sweep)
 
 
 def print_main_menu():
@@ -2455,7 +2605,7 @@ def print_main_menu():
 
 
 # Mist allows 5,000 API calls per hour per organization by default. Options
-# 4 to 8 report how many calls they used, and warn above API_CALL_WARN (20%
+# 4 to 9 report how many calls they used, and warn above API_CALL_WARN (20%
 # of that hour) so an operator can space out large org-wide scans. Options 1
 # to 3 keep their established output unchanged.
 MIST_HOURLY_LIMIT = 5000
@@ -2463,7 +2613,7 @@ API_CALL_WARN = 1000
 
 
 def print_api_calls(count):
-    """Print the API call footer after options 4 to 8."""
+    """Print the API call footer after options 4 to 9."""
     print(' API CALLS: {}'.format(count))
     if count >= API_CALL_WARN:
         print(' NOTE: this run used about {}% of the Mist limit of {:,} calls per hour.'.format(
