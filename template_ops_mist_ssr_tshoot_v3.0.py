@@ -2165,10 +2165,11 @@ def config_drift_check(client):
 def csv_safe(value):
     """Prevent spreadsheet formula injection in CSV cells.
 
-    A cell beginning with = + - @ is run as a formula by Excel and similar
-    tools. Such text values are prefixed with an apostrophe."""
+    A cell beginning with = + - @ (or a tab or carriage return, which some
+    tools skip before reading a formula) is run as a formula by Excel and
+    similar tools. Such text values are prefixed with an apostrophe."""
     text = '' if value is None else str(value)
-    if text[:1] in ('=', '+', '-', '@') and not re.fullmatch(r'-?\d+(\.\d+)?', text):
+    if text[:1] in ('=', '+', '-', '@', '\t', '\r') and not re.fullmatch(r'-?\d+(\.\d+)?', text):
         return "'" + text
     return text
 

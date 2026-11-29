@@ -299,6 +299,14 @@ class Export(unittest.TestCase):
                 os.chdir(cwd)
 
 
+    def test_csv_safe_prefixes(self):
+        f = NEW_MOD.csv_safe
+        for text in ('=1+1', '+1', '@SUM(A1)', '-cmd', '\t=1+1', '\r=1+1'):
+            self.assertEqual(f(text), "'" + text)
+        for text in ('-5', '-1.5', '10.0.0.1', 'HQ', '', None):
+            self.assertEqual(f(text), '' if text is None else text)
+
+
 class MainMenu(unittest.TestCase):
     def test_menu_dispatch(self):
         api = M.MockMist()

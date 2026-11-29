@@ -4,6 +4,12 @@ All notable changes to the Juniper Mist SSR Troubleshooting Toolkit are recorded
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow the
 `VERSION` constant in the script.
 
+## [Unreleased]
+
+### Security
+- CSV export: cells that begin with a tab or carriage return are now also prefixed with an apostrophe, so
+  spreadsheet tools cannot read them as formulas.
+
 ## [3.0.1] - 2026-11-29
 
 Hardening release. Reports are unchanged for normal Mist data.
