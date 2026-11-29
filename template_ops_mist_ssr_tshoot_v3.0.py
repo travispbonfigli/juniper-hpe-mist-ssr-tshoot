@@ -247,6 +247,8 @@ CHANGELOG
            in Retry-After (1 to 30 seconds) instead of the fixed 1/2/4 s
            backoff. A wait over 5 seconds prints one line so the pause is
            not mistaken for a hang.
+         - A dropped connection or timeout is retried once after 2 seconds.
+           TLS certificate and proxy errors still fail at once.
 
     3.0.2  2026-11-29  Travis Bonfigli
          - CSV export: cells starting with a tab or a carriage return are
@@ -622,12 +624,29 @@ class MistClient(object):
         refuses redirects. Retry up to three times after the first attempt
         for HTTP 429 and selected transient 5xx responses, with backoff. On
         429 the wait Mist asks for (Retry-After) is used; see retry_wait().
+        A dropped connection or a timeout is retried once after 2 seconds;
+        a TLS certificate or proxy failure is never retried.
         Raise a RuntimeError for unsuccessful HTTP responses; return JSON
         for successful responses. Never perform write operations here."""
         # Up to 4 attempts in total: the first request plus 3 retries.
         url = self.host + path
+        network_retried = False
         for attempt in range(4):
-            response = self.session.get(url, params=params, timeout=30, verify=True, allow_redirects=False)
+            try:
+                response = self.session.get(url, params=params, timeout=30, verify=True,
+                                            allow_redirects=False)
+            except (requests.exceptions.SSLError, requests.exceptions.ProxyError):
+                # Certificate or proxy problems are not transient: fail now.
+                raise
+            except (requests.ConnectionError, requests.Timeout) as exc:
+                # A dropped connection or timeout is retried once (GET is safe
+                # to repeat). A second failure ends with a one-line error.
+                if network_retried or attempt >= 3:
+                    raise RuntimeError('Mist GET {} failed: could not reach Mist ({})'.format(
+                        path, type(exc).__name__))
+                network_retried = True
+                time.sleep(2)
+                continue
             # 429 = Mist rate limit; 5xx = transient cloud error. Back off for
             # 1, 2 then 4 seconds (or, on 429, the Retry-After wait) and retry.
             if response.status_code in (429, 500, 502, 503, 504) and attempt < 3:

@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   date, kept between 1 and 30 seconds) instead of the fixed 1 / 2 / 4 s backoff, which stays the fallback when
   the header is missing or unreadable. A wait over 5 seconds prints one line so the pause is not mistaken for
   a hang.
+- A dropped connection or a timeout is retried once after 2 seconds. A second failure ends with a one-line
+  `could not reach Mist` error. TLS certificate and proxy errors are never retried.
 
 ## [3.0.2] - 2026-11-29
 

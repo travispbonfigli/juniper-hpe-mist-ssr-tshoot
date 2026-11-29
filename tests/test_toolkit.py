@@ -355,6 +355,53 @@ class RateLimit(unittest.TestCase):
         self.assertIn('Mist rate limit reached; waiting 12s ...', out)
 
 
+class NetworkRetry(unittest.TestCase):
+    """A dropped connection or timeout is retried once; TLS/proxy errors never."""
+
+    def attempt(self, replies):
+        class R(object):
+            status_code, headers = 200, {}
+
+            def json(self):
+                return {'ok': True}
+        calls, waits = [], []
+
+        def fake_get(session, url, **kw):
+            calls.append(url)
+            item = replies.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return R()
+        with mock.patch.object(requests.Session, 'get', fake_get), \
+                mock.patch.object(NEW_MOD.time, 'sleep', waits.append):
+            client = NEW_MOD.MistClient('https://api.mist.com', M.ORG, M.TOKEN)
+            try:
+                return client.get('/api/v1/self'), calls, waits
+            except Exception as exc:
+                return exc, calls, waits
+
+    def test_timeout_then_success(self):
+        result, calls, waits = self.attempt([requests.exceptions.ReadTimeout('slow'), 'ok'])
+        self.assertEqual(result, {'ok': True})
+        self.assertEqual((len(calls), waits), (2, [2]))
+
+    def test_two_connection_errors_fail_cleanly(self):
+        result, calls, waits = self.attempt([requests.ConnectionError('reset'),
+                                             requests.ConnectionError('reset'), 'ok'])
+        self.assertIsInstance(result, RuntimeError)
+        self.assertIn('could not reach Mist (ConnectionError)', str(result))
+        self.assertNotIn('\n', str(result))
+        self.assertEqual((len(calls), waits), (2, [2]))
+
+    def test_tls_and_proxy_errors_not_retried(self):
+        for exc in (requests.exceptions.SSLError('bad cert'),
+                    requests.exceptions.ProxyError('proxy')):
+            with self.subTest(exc=type(exc).__name__):
+                result, calls, waits = self.attempt([exc, 'ok'])
+                self.assertIs(type(result), type(exc))
+                self.assertEqual((len(calls), waits), (1, []))
+
+
 class MainMenu(unittest.TestCase):
     def test_menu_dispatch(self):
         api = M.MockMist()

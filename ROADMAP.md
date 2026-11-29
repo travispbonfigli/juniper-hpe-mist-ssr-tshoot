@@ -24,7 +24,7 @@ No new menu options, and reports stay the same for normal data.
 
 - [x] **Honor Mist rate-limit waits (S).** *(3.0.3)* On HTTP 429, wait for the `Retry-After` time Mist sends (capped at 30 s)
   instead of the fixed 1 / 2 / 4 s backoff.
-- [ ] **Retry dropped connections (S).** Retry a connection error or timeout once, as is already done for 5xx.
+- [x] **Retry dropped connections (S).** *(3.0.3)* Retry a connection error or timeout once, as is already done for 5xx.
 - [ ] **API call counter (S).** Print `API CALLS: n` in each report footer, and warn when one run would use a large
   share of the Mist hourly limit.
 - [ ] **Settings cache (M).** Options 1, 2, 3 and 8 fetch site settings one site at a time. Keep one cache per menu
