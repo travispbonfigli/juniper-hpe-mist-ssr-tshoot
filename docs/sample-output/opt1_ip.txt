@@ -1,0 +1,40 @@
+
+====================================================================================================
+ OPTION 1 | SITE VARIABLE SEARCH / REVERSE IPv4 LOOKUP
+====================================================================================================
+Enter variable name, {{VARIABLE_NAME}}, or IPv4 address: 10.0.0.53
+
+ Search mode : REVERSE IPv4 LOOKUP
+ Search term : 10.0.0.53
+ Loading organization sites and SSR inventory...
+====================================================================================================
+ REVERSE IPv4 LOOKUP | 10.0.0.53 | MATCHES: 4 | SITES CHECKED: 5/5
+====================================================================================================
+ [001] SITE: ATL-BRANCH-01
+       SITE ID   : 1f0e7a10-0001-4c3b-9a11-aa0000000001
+       VARIABLE  : DNS_SERVERS
+       VALUE     : 10.0.0.53, 10.0.0.54
+       SSR       : ATL-BR01-SSR1 | SERIAL: TX1022AF0001
+----------------------------------------------------------------------------------------------------
+ [002] SITE: DAL-BRANCH-02
+       SITE ID   : 1f0e7a10-0002-4c3b-9a11-aa0000000002
+       VARIABLE  : DNS_SERVERS
+       VALUE     : 10.0.0.53, 10.0.0.54
+       SSR       : DAL-BR02-SSR1 | SERIAL: TX1022AF0002
+----------------------------------------------------------------------------------------------------
+ [003] SITE: DEN-BRANCH-04
+       SITE ID   : 1f0e7a10-0005-4c3b-9a11-aa0000000005
+       VARIABLE  : DNS_SERVERS
+       VALUE     : 10.0.0.53, 10.0.0.54
+       SSR       : DEN-BR04-SSR1 | SERIAL: TX1022AF0005
+----------------------------------------------------------------------------------------------------
+ [004] SITE: HQ-DATACENTER
+       SITE ID   : 1f0e7a10-0003-4c3b-9a11-aa0000000003
+       VARIABLE  : DNS_SERVERS
+       VALUE     : 10.0.0.53, 10.0.0.54
+       SSR       : HQ-DC-SSR-A | SERIAL: TX1022AF0003
+       SSR (CONT): HQ-DC-SSR-B | SERIAL: TX1022AF0004
+----------------------------------------------------------------------------------------------------
+ Note: Exact IPv4 value matches only; CIDR subnets and secret variables are excluded.
+ Read-only scan complete.
+

@@ -1,0 +1,64 @@
+
+====================================================================================================
+ OPTION 8 | CONFIG DRIFT CHECK - SITE VARIABLES VS BASELINE
+====================================================================================================
+ Loading organization sites and SSR inventory...
+
+ Baseline source:
+   [1] Reference site (use a known-good site as the standard)
+   [2] Baseline JSON file
+Select baseline [1]: 1
+ Choose the REFERENCE site:
+
+Site number or name, L=list sites, Q=cancel: atl
+ Choose the site(s) to CHECK:
+
+Site number or name, ALL=all sites, L=list sites, Q=cancel: ALL
+
+====================================================================================================
+ CONFIG DRIFT | BASELINE: REFERENCE SITE ATL-BRANCH-01 (8 variables)
+ SITES CHECKED: 4  |  PASS: 1  |  WARN: 0  |  FAIL: 3  |  ERRORS: 0
+====================================================================================================
+ NO.    SITE NAME                                 RESULT   FAIL   WARN   EXTRA
+ ---------------------------------------------------------------------------------------------------
+ 001    DAL-BRANCH-02                             FAIL     2      2      1
+ 002    DEN-BRANCH-04                             FAIL     1      1      0
+ 003    HQ-DATACENTER                             PASS     0      0      0
+ 004    PHX-BRANCH-03                             FAIL     8      0      0
+
+----------------------------------------------------------------------------------------------------
+ DAL-BRANCH-02 | FAIL
+----------------------------------------------------------------------------------------------------
+   LEVEL  CHECK        VARIABLE                  VALUE                       DETAIL
+   -------------------------------------------------------------------------------------------------
+   WARN   WHITESPACE   LAN_GATEWAY               10.20.2.1                   extra spaces in value
+   FAIL   MISSING      NTP_SERVER                -                           not defined at site
+   WARN   PLACEHOLDER  SITE_CODE                 TBD                         looks unfinished
+   FAIL   INVALID      WAN1_IP                   203.0.113.                  expected ipv4
+   INFO   EXTRA        1 variable(s) not in baseline:
+                       TEMP_TEST
+
+----------------------------------------------------------------------------------------------------
+ DEN-BRANCH-04 | FAIL
+----------------------------------------------------------------------------------------------------
+   LEVEL  CHECK        VARIABLE                  VALUE                       DETAIL
+   -------------------------------------------------------------------------------------------------
+   FAIL   INVALID      WAN1_IP                   {{WAN1_IP}}                 expected ipv4
+   WARN   PLACEHOLDER  WAN1_IP                   {{WAN1_IP}}                 looks unfinished
+
+----------------------------------------------------------------------------------------------------
+ PHX-BRANCH-03 | FAIL
+----------------------------------------------------------------------------------------------------
+   LEVEL  CHECK        VARIABLE                  VALUE                       DETAIL
+   -------------------------------------------------------------------------------------------------
+   FAIL   MISSING      DNS_SERVERS               -                           not defined at site
+   FAIL   MISSING      LAN_GATEWAY               -                           not defined at site
+   FAIL   MISSING      LAN_SUBNET                -                           not defined at site
+   FAIL   MISSING      LOCAL_WEB_SERVER          -                           not defined at site
+   FAIL   MISSING      NTP_SERVER                -                           not defined at site
+   FAIL   MISSING      RADIUS_SECRET             -                           not defined at site
+   FAIL   MISSING      SITE_CODE                 -                           not defined at site
+   FAIL   MISSING      WAN1_IP                   -                           not defined at site
+====================================================================================================
+ Read-only drift check complete.
+

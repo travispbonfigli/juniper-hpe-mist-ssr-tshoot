@@ -1,0 +1,11 @@
+{
+  "description": "Example baseline for standard branch SSR site variables. Copy, rename and edit to match your standard.",
+  "required": {
+    "SITE_CODE": "^[A-Z]{3}[0-9]{2}$",
+    "LAN_SUBNET": "cidr",
+    "LAN_GATEWAY": "ipv4",
+    "WAN1_IP": "ipv4",
+    "DNS_SERVERS": "",
+    "NTP_SERVER": "ipv4"
+  }
+}

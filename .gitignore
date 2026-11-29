@@ -1,0 +1,73 @@
+# ---------------------------------------------------------------------------
+# Secrets and credentials - never commit these
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.env
+.envrc
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.token
+*_token.txt
+credentials*.json
+.netrc
+.mist*
+
+# ---------------------------------------------------------------------------
+# Toolkit output (exports can contain internal IPs and site data)
+# ---------------------------------------------------------------------------
+mist_option*_*.csv
+mist_option*_*.json
+exports/
+tests/output/
+*.log
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# ---------------------------------------------------------------------------
+# Editors and operating systems
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini

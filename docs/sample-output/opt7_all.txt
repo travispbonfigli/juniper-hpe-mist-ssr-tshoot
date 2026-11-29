@@ -1,0 +1,34 @@
+
+====================================================================================================
+ OPTION 7 | WAN PEER PATH STATUS (SSR)
+====================================================================================================
+ Loading organization sites and SSR inventory...
+
+Site number or name, ALL=all sites, L=list sites, Q=cancel: ALL
+ Loading peer path statistics for ALL SITES (DOWN / DEGRADED ONLY)...
+
+====================================================================================================
+ WAN PEER PATHS | ALL SITES (DOWN / DEGRADED ONLY)
+ PATHS: 7  |  UP: 3  |  DEGRADED: 2  |  DOWN: 2
+====================================================================================================
+
+ SITE: ATL-BRANCH-01
+ ROUTER            WAN PORT   PEER ROUTER       PEER PORT  STATE     LATENCY  LOSS   JITTER  MOS
+ ---------------------------------------------------------------------------------------------------
+ ATL-BR01-SSR1     ge-0/0/1   HQ-DC-SSR-A       ge-0/0/1   DEGRADED  188ms    0.4%   12ms    4.0
+
+ SITE: DAL-BRANCH-02
+ ROUTER            WAN PORT   PEER ROUTER       PEER PORT  STATE     LATENCY  LOSS   JITTER  MOS
+ ---------------------------------------------------------------------------------------------------
+ DAL-BR02-SSR1     ge-0/0/0   HQ-DC-SSR-A       ge-0/0/2   DOWN      -        -      -       -
+
+ SITE: HQ-DATACENTER
+ ROUTER            WAN PORT   PEER ROUTER       PEER PORT  STATE     LATENCY  LOSS   JITTER  MOS
+ ---------------------------------------------------------------------------------------------------
+ HQ-DC-SSR-A       ge-0/0/2   DAL-BR02-SSR1     ge-0/0/0   DOWN      -        -      -       -
+ HQ-DC-SSR-A       ge-0/0/1   ATL-BR01-SSR1     ge-0/0/1   DEGRADED  188ms    0.4%   12ms    4.0
+
+ DEGRADED = up, but latency > 150 ms, loss > 2.0% or jitter > 30 ms.
+====================================================================================================
+ Read-only peer path check complete.
+

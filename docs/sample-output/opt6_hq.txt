@@ -1,0 +1,41 @@
+
+====================================================================================================
+ OPTION 6 | ALARMS AND RECENT EVENTS
+====================================================================================================
+ Loading organization sites and SSR inventory...
+
+Site number or name, L=list sites, Q=cancel: hq
+
+ SSRs at HQ-DATACENTER:
+   [0] ALL SSRs AT THIS SITE (default)
+   [1] HQ-DC-SSR-A  (90ec77000003)
+   [2] HQ-DC-SSR-B  (90ec77000004)
+Select SSR [0]: 
+Time window in hours (1-168) [24]: 
+ Searching alarms and events for HQ-DATACENTER / ALL SSRs (last 24h)...
+
+====================================================================================================
+ ALARMS AND EVENTS | HQ-DATACENTER | ALL SSRs
+ WINDOW: last 24h (11-28 13:00 to 11-29 13:00)  |  ACTIVE ALARMS: 2  |  EVENTS: 4
+====================================================================================================
+
+ ACTIVE (UNACKNOWLEDGED) ALARMS
+ LAST SEEN            SEVERITY   ALARM TYPE                    COUNT  DEVICE(S)
+ ---------------------------------------------------------------------------------------------------
+ 2026-11-29 12:11:40  CRITICAL   gateway_peer_path_down        1      HQ-DC-SSR-A
+ 2026-11-29 12:39:00  MAJOR      gateway_wan_port_down         3      HQ-DC-SSR-A
+   (1 acknowledged alarm(s) in this window not listed.)
+
+ RECENT GATEWAY EVENTS (newest first)
+ TIME                 SSR               EVENT TYPE                DETAIL
+ ---------------------------------------------------------------------------------------------------
+ 2026-11-29 12:39:00  HQ-DC-SSR-A       GW_PORT_DOWN              Port ge-0/0/2 (DIA-SECONDARY) is
+                                                                  down
+ 2026-11-29 12:11:40  HQ-DC-SSR-A       GW_VPN_PATH_DOWN          Peer path DIA-SECONDARY to
+                                                                  DAL-BR02-SSR1 down
+ 2026-11-29 11:30:00  HQ-DC-SSR-B       GW_CONFIGURED             Configuration applied
+ 2026-11-29 10:30:00  HQ-DC-SSR-A       GW_ARP_RESOLVED           ARP resolved for 172.16.0.1 on
+                                                                  ge-0/0/0
+====================================================================================================
+ Times shown in UTC. Read-only search complete.
+

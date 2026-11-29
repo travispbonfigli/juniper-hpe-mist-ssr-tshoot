@@ -1,0 +1,23 @@
+JUNIPER MIST SSR - NOC TROUBLESHOOTING v3.0
+READ-ONLY: HTTPS GET requests only. No configuration changes.
+
+
+================================================================
+ JUNIPER MIST SSR - NOC TROUBLESHOOTING TOOLKIT v3.0
+ READ-ONLY / HTTPS GET ONLY
+================================================================
+ SITE VARIABLES AND NETWORKS
+   [1] Site Variable Lookup / Reverse IPv4 Lookup
+   [2] List All Site Variables by Site
+   [3] WAN Network Lookup by IPv4 Subnet
+ SSR HEALTH AND STATUS
+   [4] SSR Health Snapshot by Site
+   [5] Device Lookup (Serial / MAC / Hostname)
+   [6] Alarms and Recent Events
+   [7] WAN Peer Path Status
+ COMPLIANCE AND REPORTING
+   [8] Config Drift Check (Site Variables)
+   [E] Export Last Result (CSV / JSON)
+----------------------------------------------------------------
+   [Q] Quit
+

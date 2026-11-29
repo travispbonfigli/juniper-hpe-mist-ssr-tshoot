@@ -1,0 +1,29 @@
+
+============================================================================================
+ OPTION 3 | ORGANIZATION WAN NETWORK - IPv4 SUBNET LOOKUP
+============================================================================================
+Enter IPv4 subnet (example 192.168.1.0/24): 10.20.1.0/24
+
+Loading organization WAN network definitions...
+
+============================================================================================
+ SUBNET: 10.20.1.0/24 | MATCHING WAN NETWORKS: 1
+============================================================================================
+Loading sites, gateway templates, and assigned SSR inventory...
+
+--------------------------------------------------------------------------------------------
+ [01] NETWORK: ATL-CORP-LAN
+      SUBNET     : 10.20.1.0/24
+      VLAN ID    : 120
+      NETWORK ID : a0b1c2d3-0000-4000-8000-000000000001
+      USERS (2):
+        - ATL-POS | ADDRESSES: 10.20.1.64/27
+        - ATL-STAFF | ADDRESSES: 10.20.1.128/25
+      ASSOCIATED SITES (1):
+        - ATL-BRANCH-01
+          SITE ID  : 1f0e7a10-0001-4c3b-9a11-aa0000000001
+          EVIDENCE : DIRECT NETWORK SITE ID
+--------------------------------------------------------------------------------------------
+
+Read-only network lookup complete.
+

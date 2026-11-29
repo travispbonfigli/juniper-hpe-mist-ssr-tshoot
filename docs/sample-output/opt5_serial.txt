@@ -1,0 +1,25 @@
+
+====================================================================================================
+ OPTION 5 | DEVICE LOOKUP - SERIAL / MAC / HOSTNAME
+====================================================================================================
+Enter serial number, MAC address, or hostname: tx1022af0003
+ Loading gateway inventory, live statistics, sites, and templates...
+
+====================================================================================================
+ DEVICE LOOKUP | tx1022af0003 | MATCHES: 1 (EXACT)
+====================================================================================================
+ [01] HQ-DC-SSR-A
+      SERIAL    : TX1022AF0003
+      MAC       : 90ec77000003
+      MODEL     : SSR1400
+      STATUS    : CONNECTED
+      SITE      : HQ-DATACENTER
+      SITE ID   : 1f0e7a10-0003-4c3b-9a11-aa0000000003
+      TEMPLATE  : BRANCH-SSR-STANDARD (7c2b9e44-1111-4f0a-8d3e-bb0000000001)
+      FIRMWARE  : 6.3.0-107.r1
+      MGMT IP   : 10.255.0.11
+      UPTIME    : 106d 12h 00m
+      LAST SEEN : 2026-11-29 12:59:48 (12s ago)
+----------------------------------------------------------------------------------------------------
+ Read-only lookup complete.
+
