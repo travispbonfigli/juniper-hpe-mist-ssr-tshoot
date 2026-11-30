@@ -36,6 +36,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   NOT REPORTING with their last-seen time. Missing, zero or invalid uptime is UPTIME UNKNOWN, never a reboot, and
   an uptime exactly equal to the window does not count. Org-level requests only (three), with the `API CALLS`
   footer; exportable with `[E]`.
+- New option `[13] BGP Neighbor Status` in the SSR HEALTH AND STATUS group, from
+  `GET /api/v1/orgs/{org_id}/stats/bgp_peers/search`: pick a site (filtered with `site_id`) or ALL, then all
+  neighbors or problems only. Each neighbor shows SSR, neighbor address, remote AS, state, uptime, received / sent
+  routes and VRF, grouped by site with problem sites first and not-established neighbors at the top. ESTABLISHED
+  is healthy, every other state is a problem, and a missing state is UNKNOWN. Summary counts, the `API CALLS`
+  footer and `[E]` export.
 
 ## [3.0.3] - 2026-11-29
 

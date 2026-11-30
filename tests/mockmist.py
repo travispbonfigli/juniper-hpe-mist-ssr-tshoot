@@ -150,6 +150,24 @@ PEERS = [
 ]
 
 
+
+def bgp(site, mac, neighbor, remote_as, state, uptime, rx, tx, vrf='default'):
+    out = {'org_id': ORG, 'site_id': site, 'mac': mac, 'neighbor': neighbor, 'neighbor_as': remote_as,
+           'local_as': 65010, 'up': state == 'established', 'uptime': uptime, 'rx_routes': rx,
+           'tx_routes': tx, 'vrf_name': vrf, 'node': 'node0', 'timestamp': NOW - 30}
+    if state is not None:
+        out['state'] = state
+    return out
+
+
+BGP = [
+    bgp(S_HQ, '90ec77000003', '172.16.0.1', 64512, 'established', 9201000, 1200, 40),
+    bgp(S_HQ, '90ec77000003', '192.0.2.33', 65001, 'active', 0, 0, 0, 'INTERNET'),
+    bgp(S_HQ, '90ec77000004', '172.16.0.5', 64512, 'established', 9200900, 1198, 40),
+    bgp(S_ATL, '90ec77000001', '10.20.1.254', '65020', 'established', 5300, 12, 3, 'CORP'),
+    bgp(S_DAL, '90ec77000002', '203.0.113.9', 65001, None, None, None, None),
+]
+
 class Resp(object):
     def __init__(self, code, payload):
         self.status_code = code
@@ -216,6 +234,9 @@ class MockMist(object):
             items = [dict(a, site_id=sid) for sid, site_alarms in sorted(ALARMS.items())
                      for a in site_alarms if int(q['start']) <= a['last_seen'] <= int(q['end'])]
             return Resp(200, self.search(items, path, q))
+        if path == o + '/stats/bgp_peers/search':
+            items = [p for p in BGP if 'site_id' not in q or p['site_id'] == q['site_id']]
+            return Resp(200, self.search(items, path, q, size=2))
         if path == o + '/stats/vpn_peers/search':
             items = [p for p in PEERS if 'site_id' not in q or p['site_id'] == q['site_id']]
             return Resp(200, self.search(items, path, q, size=3))

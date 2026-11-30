@@ -17,6 +17,7 @@ READ-ONLY: HTTPS GET requests only. No configuration changes.
    [7] WAN Peer Path Status
    [9] Org-Wide Health Sweep
    [12] Recent Reboots
+   [13] BGP Neighbor Status
  COMPLIANCE AND REPORTING
    [8] Config Drift Check (Site Variables)
    [10] Org Audit Log (Recent Changes)

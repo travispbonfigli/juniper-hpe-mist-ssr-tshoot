@@ -540,6 +540,58 @@ class Reboots(unittest.TestCase):
         self.assertEqual(api.calls, [])
 
 
+class Bgp(unittest.TestCase):
+    def blocks(self, out):
+        """{site: [row words, ...]} from the per-site tables."""
+        found = {}
+        for part in out.split('\n SITE: ')[1:]:
+            name, rest = part.split('\n', 1)
+            lines = rest.split('\n\n', 1)[0].splitlines()[2:]
+            found[name] = [l.split() for l in lines if l.strip()]
+        return found
+
+    def test_all_sites(self):
+        out, api = run(NEW_MOD, 'bgp_neighbor_status', ['ALL', ''])
+        save('opt13_all', out)
+        self.assertIn('NEIGHBORS: 5  |  ESTABLISHED: 3  |  NOT ESTABLISHED: 1  |  UNKNOWN STATE: 1', out)
+        blocks = self.blocks(out)
+        self.assertEqual(list(blocks), ['DAL-BRANCH-02', 'HQ-DATACENTER', 'ATL-BRANCH-01'])
+        self.assertEqual(blocks['DAL-BRANCH-02'][0][3], 'UNKNOWN')        # no state is never good
+        self.assertEqual([r[3] for r in blocks['HQ-DATACENTER']], ['ACTIVE', 'ESTABLISHED', 'ESTABLISHED'])
+        self.assertIn('106d 11h 50m', out)
+        self.assertEqual(blocks['ATL-BRANCH-01'][0][2], '65020')           # AS sent as a string
+        bgp_calls = [c for c in api.calls if c[1].endswith('/stats/bgp_peers/search')]
+        self.assertEqual(len(bgp_calls), 3)                                # 'next' links followed
+        self.assertNotIn('site_id', bgp_calls[0][2])
+        self.assertEqual(NEW_MOD.LAST_RESULT['option'], 'OPTION 13')
+        self.assertEqual(len(NEW_MOD.LAST_RESULT['rows']), 5)
+
+    def test_site_problems_only(self):
+        out, api = run(NEW_MOD, 'bgp_neighbor_status', ['hq', 'p'])
+        save('opt13_hq_problems', out)
+        self.assertIn('BGP NEIGHBORS | HQ-DATACENTER (PROBLEMS ONLY)', out)
+        self.assertEqual(self.blocks(out), {'HQ-DATACENTER': [
+            ['HQ-DC-SSR-A', '192.0.2.33', '65001', 'ACTIVE', '-', '0', '/', '0', 'INTERNET']]})
+        bgp_calls = [c for c in api.calls if c[1].endswith('/stats/bgp_peers/search')]
+        self.assertEqual(bgp_calls[0][2]['site_id'], M.S_HQ)
+        self.assertEqual([r['state'] for r in NEW_MOD.LAST_RESULT['rows']], ['ACTIVE'])
+
+    def test_all_established_and_none(self):
+        out, _ = run(NEW_MOD, 'bgp_neighbor_status', ['atl', 'p'])
+        self.assertIn('All 1 BGP neighbors are ESTABLISHED.', out)
+        out, _ = run(NEW_MOD, 'bgp_neighbor_status', ['phx', ''])
+        self.assertIn('No BGP neighbors reported.', out)
+        out, api = run(NEW_MOD, 'bgp_neighbor_status', ['q'])
+        self.assertFalse([c for c in api.calls if 'bgp_peers' in c[1]])
+
+    def test_state_values(self):
+        f = NEW_MOD.bgp_state
+        self.assertEqual(f({'state': 'established'}), 'ESTABLISHED')
+        self.assertEqual(f({'state': 'open_sent'}), 'OPEN_SENT')
+        for peer in ({}, {'state': None}, {'state': ''}, {'state': 7}, {'state': ['x']}):
+            self.assertEqual(f(peer), 'UNKNOWN')
+
+
 class Drift(unittest.TestCase):
     def test_reference_site(self):
         out, _ = run(NEW_MOD, 'config_drift_check', ['1', 'atl', 'ALL'])
@@ -608,7 +660,8 @@ class Export(unittest.TestCase):
                                           ('OPTION 9', 'org_health_sweep', ['a']),
                                           ('OPTION 10', 'org_audit_log', ['168', '', '']),
                                           ('OPTION 11', 'firmware_compliance', ['', '']),
-                                          ('OPTION 12', 'recent_reboots', [''])):
+                                          ('OPTION 12', 'recent_reboots', ['']),
+                                          ('OPTION 13', 'bgp_neighbor_status', ['ALL', ''])):
                     run(NEW_MOD, func, inputs)
                     self.assertEqual(NEW_MOD.LAST_RESULT['option'], opt)
                     self.assertTrue(NEW_MOD.LAST_RESULT['rows'])
@@ -888,6 +941,7 @@ class Robustness(unittest.TestCase):
         ('org_audit_log', ['', '', '']), ('org_audit_log', ['168', 'hq', 'a']),
         ('firmware_compliance', ['', '']), ('firmware_compliance', ['>=6.2', 'a']),
         ('recent_reboots', ['']), ('recent_reboots', ['168']),
+        ('bgp_neighbor_status', ['ALL', '']), ('bgp_neighbor_status', ['hq', 'p']),
     ]
 
     def attempt(self, func, inputs, api):
@@ -911,7 +965,8 @@ class Robustness(unittest.TestCase):
                 return M.MockMist.__call__(self, session, url, params=params, **kw)
         for code in (401, 403, 404, 429, 500):
             for only in ('/sites', '/inventory', '/stats/devices', '/setting', '/alarms',
-                         '/events', '/vpn_peers', '/gatewaytemplates', '/networks', '/logs'):
+                         '/events', '/vpn_peers', '/gatewaytemplates', '/networks', '/logs',
+                         '/bgp_peers'):
                 for func, inputs in self.OPTIONS:
                     with self.subTest(code=code, endpoint=only, option=func):
                         self.attempt(func, inputs, Status(code, only))
@@ -992,6 +1047,7 @@ DOC_SCENARIOS = [
     ('opt10_all', 'org_audit_log', ['', '', '']),
     ('opt11_default', 'firmware_compliance', ['', '']),
     ('opt12_default', 'recent_reboots', ['']),
+    ('opt13_all', 'bgp_neighbor_status', ['ALL', '']),
 ]
 
 

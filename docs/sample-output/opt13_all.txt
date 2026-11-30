@@ -1,0 +1,36 @@
+
+====================================================================================================
+ OPTION 13 | BGP NEIGHBOR STATUS
+====================================================================================================
+ Loading organization sites and SSR inventory...
+
+Site number or name, ALL=all sites, L=list sites, Q=cancel: ALL
+Show [A]ll neighbors or [P]roblems only (not established) [A]: 
+ Loading BGP neighbor statistics for ALL SITES...
+
+====================================================================================================
+ BGP NEIGHBORS | ALL SITES
+ NEIGHBORS: 5  |  ESTABLISHED: 3  |  NOT ESTABLISHED: 1  |  UNKNOWN STATE: 1
+====================================================================================================
+
+ SITE: DAL-BRANCH-02
+ SSR               NEIGHBOR          REMOTE AS   STATE        UPTIME        RX/TX ROUTES   VRF
+ ---------------------------------------------------------------------------------------------------
+ DAL-BR02-SSR1     203.0.113.9       65001       UNKNOWN      -             - / -          default
+
+ SITE: HQ-DATACENTER
+ SSR               NEIGHBOR          REMOTE AS   STATE        UPTIME        RX/TX ROUTES   VRF
+ ---------------------------------------------------------------------------------------------------
+ HQ-DC-SSR-A       192.0.2.33        65001       ACTIVE       -             0 / 0          INTERNET
+ HQ-DC-SSR-A       172.16.0.1        64512       ESTABLISHED  106d 11h 50m  1200 / 40      default
+ HQ-DC-SSR-B       172.16.0.5        64512       ESTABLISHED  106d 11h 48m  1198 / 40      default
+
+ SITE: ATL-BRANCH-01
+ SSR               NEIGHBOR          REMOTE AS   STATE        UPTIME        RX/TX ROUTES   VRF
+ ---------------------------------------------------------------------------------------------------
+ ATL-BR01-SSR1     10.20.1.254       65020       ESTABLISHED  1h 28m        12 / 3         CORP
+
+ ESTABLISHED is healthy; any other state is a problem. UNKNOWN = Mist sent no state.
+====================================================================================================
+ Read-only BGP neighbor check complete.
+

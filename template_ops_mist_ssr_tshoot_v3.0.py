@@ -146,6 +146,12 @@ MENU OPTIONS
         uptime), status and firmware. Assigned SSRs that are not
         reporting are listed separately with their last-seen time.
 
+    [13] BGP NEIGHBOR STATUS
+        Pick a site or ALL. Every BGP neighbor of the SSRs with remote AS,
+        state, uptime, received/sent routes and VRF, grouped by site with
+        problems first. ESTABLISHED is healthy; any other state is a
+        problem; a missing state is UNKNOWN. Optional problems-only view.
+
     COMPLIANCE AND REPORTING
     [8] CONFIG DRIFT CHECK (SITE VARIABLES)
         Compare one site or ALL sites against a baseline: a known-good
@@ -198,6 +204,8 @@ HOW THE DATA FLOWS
                 target site's settings -> check -> print summary + detail.
     Option 12-> window + sites + merged gateway inventory/stats -> compare
                 uptime with the window -> print reboots and silent SSRs.
+    Option 13-> sites + SSR inventory -> pick site or ALL -> search org
+                BGP peer statistics -> classify and print by site.
     Option 10-> window + sites + SSR inventory -> pick site or all ->
                 page through the org audit log -> filter -> print.
     Option 11-> sites + merged gateway inventory/stats -> target version
@@ -207,9 +215,9 @@ HOW THE DATA FLOWS
 MIST ENDPOINTS USED (ALL READ-ONLY HTTP GET)
     Endpoint                                               Used by option
     -----------------------------------------------------  --------------
-    GET /api/v1/orgs/{org_id}/sites                         1-12
-    GET /api/v1/orgs/{org_id}/inventory?type=gateway        1-12
-    GET /api/v1/orgs/{org_id}/stats/devices?type=gateway    1-12
+    GET /api/v1/orgs/{org_id}/sites                         1-13
+    GET /api/v1/orgs/{org_id}/inventory?type=gateway        1-13
+    GET /api/v1/orgs/{org_id}/stats/devices?type=gateway    1-13
         &fields=*
     GET /api/v1/sites/{site_id}/setting                     1, 2, 3, 8
     GET /api/v1/orgs/{org_id}/networks                      3
@@ -220,6 +228,7 @@ MIST ENDPOINTS USED (ALL READ-ONLY HTTP GET)
     GET /api/v1/sites/{site_id}/devices/events/search       6
     GET /api/v1/orgs/{org_id}/stats/vpn_peers/search        7, 9
     GET /api/v1/orgs/{org_id}/alarms/search                 9
+    GET /api/v1/orgs/{org_id}/stats/bgp_peers/search        13
     GET /api/v1/orgs/{org_id}/logs                          10
 
     List endpoints are paginated with page/limit query parameters; search
@@ -267,6 +276,7 @@ SOURCE LAYOUT (matches the SECTION banners in this file)
     L. Option 7: WAN peer path status
     L2. Option 9: org-wide health sweep
     L3. Option 12: recent reboots
+    L4. Option 13: BGP neighbor status
     M. Option 8: config drift check
     M2. Option 10: org audit log (recent changes)
     M3. Option 11: firmware compliance
@@ -304,6 +314,9 @@ CHANGELOG
          - NEW [12] Recent reboots: connected SSRs up for less than a
            window (default 24h), newest boot first, plus assigned SSRs not
            reporting. Missing uptime is UNKNOWN, never a reboot.
+         - NEW [13] BGP neighbor status for a site or all sites: remote
+           AS, state, uptime, routes and VRF, problems first. Anything not
+           ESTABLISHED is a problem; a missing state is UNKNOWN.
 
     3.0.3  2026-11-29  Travis Bonfigli
          - HTTP 429 (rate limit): the retry now waits the time Mist asks for
@@ -431,7 +444,7 @@ except ImportError:
 # SENSITIVE: Upper-case keywords. Any site variable whose NAME contains one
 #            of them is masked on screen and skipped by reverse-IP search.
 #            Add a keyword here to protect another class of variable.
-# Also here: report width and thresholds for Options 4-12, timestamp and
+# Also here: report width and thresholds for Options 4-13, timestamp and
 # table formatting helpers, and record_result() which stores the last
 # report for export.
 # ----------------------------------------------------------------------------
@@ -463,7 +476,7 @@ def display(value):
     return str(value)
 
 # ---------------------------------------------------------------------------
-# Report layout and threshold settings (Options 4 to 12)
+# Report layout and threshold settings (Options 4 to 13)
 # ---------------------------------------------------------------------------
 WIDTH = 100                      # Width of every report rule and table.
 EVENT_WINDOW_DEFAULT_HOURS = 24  # Option 6 default look-back window.
@@ -704,7 +717,7 @@ class MistClient(object):
             raise ValueError('MIST_HOST must be an HTTPS origin, e.g. https://api.mist.com')
         self.host = host.rstrip('/')
         self.org = org
-        # HTTP requests sent so far, retries included (shown after options 4-12).
+        # HTTP requests sent so far, retries included (shown after options 4-13).
         self.calls = 0
         # Mist expects 'Authorization: Token <api_token>'. The token lives only
         # in the session headers and is never printed or logged.
@@ -1034,7 +1047,7 @@ def variable_lookup(client):
 #   clip()               -> trims text to fit a fixed-width table column.
 #   print_site_menu()    -> the numbered site-selection table for Option 2.
 #   load_sites()         -> organization sites in the standard sort order.
-#   pick_site()          -> site chooser (number / name / L / ALL) for 4-10.
+#   pick_site()          -> site chooser (number / name / L / ALL) for 4-13.
 #   device_status(), device_name(), norm_mac() -> small device helpers.
 # ----------------------------------------------------------------------------
 def merged_gateways(client):
@@ -2446,6 +2459,104 @@ def recent_reboots(client):
 
 
 # ============================================================================
+# SECTION L4 | OPTION 13: BGP NEIGHBOR STATUS
+# ============================================================================
+# Menu option [13]. BGP sessions on the SSRs: one site, or ALL sites, from
+# GET /orgs/{org}/stats/bgp_peers/search (filtered by site_id for one site;
+# 'next' links followed by MistClient.search()). ESTABLISHED is good; any
+# other state (idle, connect, active, open_sent, open_config) is a problem,
+# and a missing state is shown as UNKNOWN, never as established.
+# ----------------------------------------------------------------------------
+def bgp_state(peer):
+    """Return a BGP neighbor's state in upper case, or UNKNOWN if absent."""
+    state = peer.get('state')
+    return str(state).strip().upper() if isinstance(state, str) and state.strip() else 'UNKNOWN'
+
+
+def bgp_neighbor_status(client):
+    """Option 13: BGP neighbor state, uptime and routes for a site or org.
+
+    1. Pick a site (number, name, L to list) or ALL, then all neighbors or
+       problems only (anything not ESTABLISHED).
+    2. Search org BGP peer statistics (site_id filter for one site).
+    3. Print one block per site: problem sites first, then by name; within
+       a site, not-established first, then by SSR and neighbor."""
+    title_block('OPTION 13 | BGP NEIGHBOR STATUS')
+    print(' Loading organization sites and SSR inventory...')
+    ordered = load_sites(client)
+    by_site = load_ssr_inventory(client)
+    site = pick_site(ordered, by_site, allow_all=True)
+    if site is None:
+        return
+    view = input('Show [A]ll neighbors or [P]roblems only (not established) [A]: ').strip().lower()
+    problems_only = view.startswith('p')
+    params = {'limit': 1000}
+    scope = 'ALL SITES'
+    if site != 'ALL':
+        params['site_id'] = str(site['id'])
+        scope = str(site.get('name') or 'UNNAMED SITE').upper()
+    print(' Loading BGP neighbor statistics for {}...'.format(scope))
+    peers, truncated = client.search(
+        '/api/v1/orgs/{}/stats/bgp_peers/search'.format(client.org), params)
+
+    # --- Step 3: classify, sort and print ------------------------------------
+    site_names = {str(s['id']): str(s.get('name') or 'UNNAMED SITE').upper() for s in ordered}
+    routers = {norm_mac(d.get('mac')): device_name(d)
+               for devs in by_site.values() for d in devs if norm_mac(d.get('mac'))}
+    rows = []
+    for peer in peers:
+        if not isinstance(peer, dict):
+            continue
+        sid = str(peer.get('site_id') or '')
+        mac = norm_mac(peer.get('mac'))
+        rows.append({'site': site_names.get(sid, 'SITE ' + sid) if sid else '(NO SITE)',
+                     'site_id': sid, 'ssr': routers.get(mac) or str(peer.get('mac') or '-'),
+                     'mac': mac, 'neighbor': str(peer.get('neighbor') or '-'),
+                     'neighbor_as': display(peer.get('neighbor_as'))
+                     if peer.get('neighbor_as') not in (None, '') else '-',
+                     'local_as': display(peer.get('local_as'))
+                     if peer.get('local_as') not in (None, '') else '-',
+                     'state': bgp_state(peer),
+                     'uptime': fmt_duration(peer.get('uptime')) if bgp_state(peer) == 'ESTABLISHED'
+                     else '-',
+                     'rx_routes': fmt_number(peer.get('rx_routes'), digits=0),
+                     'tx_routes': fmt_number(peer.get('tx_routes'), digits=0),
+                     'vrf': str(peer.get('vrf_name') or '-')})
+    bad_sites = {r['site_id'] for r in rows if r['state'] != 'ESTABLISHED'}
+    rows.sort(key=lambda r: (r['site_id'] not in bad_sites, r['site'].casefold(), r['site_id'],
+                             r['state'] == 'ESTABLISHED', r['ssr'].casefold(), r['neighbor']))
+    established = len([r for r in rows if r['state'] == 'ESTABLISHED'])
+    unknown = len([r for r in rows if r['state'] == 'UNKNOWN'])
+    shown = [r for r in rows if r['state'] != 'ESTABLISHED'] if problems_only else rows
+
+    title_block('BGP NEIGHBORS | {}{}'.format(scope, ' (PROBLEMS ONLY)' if problems_only else ''),
+                'NEIGHBORS: {}  |  ESTABLISHED: {}  |  NOT ESTABLISHED: {}  |  UNKNOWN STATE: {}'
+                .format(len(rows), established, len(rows) - established - unknown, unknown))
+    columns = [('SSR', 16), ('NEIGHBOR', 16), ('REMOTE AS', 10), ('STATE', 11), ('UPTIME', 12),
+               ('RX/TX ROUTES', 13), ('VRF', None)]
+    if not shown:
+        print(' No BGP neighbors reported.' if not rows
+              else ' All {} BGP neighbors are ESTABLISHED.'.format(len(rows)))
+    seen = []
+    for row in shown:
+        if row['site_id'] not in seen:
+            seen.append(row['site_id'])
+    for sid in seen:
+        group = [r for r in shown if r['site_id'] == sid]
+        print('\n SITE: {}'.format(group[0]['site']))
+        print_table(columns, [(r['ssr'], r['neighbor'], r['neighbor_as'], r['state'], r['uptime'],
+                               '{} / {}'.format(r['rx_routes'], r['tx_routes']), r['vrf'])
+                              for r in group])
+    print('\n ESTABLISHED is healthy; any other state is a problem. UNKNOWN = Mist sent no state.')
+    if truncated:
+        print(' NOTE: Result limit reached; choose a single site for a complete list.')
+    print('=' * WIDTH)
+    print(' Read-only BGP neighbor check complete.\n')
+    record_result('OPTION 13', 'BGP neighbors - {}{}'.format(
+        scope, ' - problems only' if problems_only else ''), shown)
+
+
+# ============================================================================
 # SECTION M | OPTION 8: CONFIG DRIFT CHECK (SITE VARIABLES)
 # ============================================================================
 # Menu option [8]. Compares site variables against a baseline and flags
@@ -2991,7 +3102,8 @@ MENU = (
         ('6', 'Alarms and Recent Events', alarms_and_events),
         ('7', 'WAN Peer Path Status', peer_path_status),
         ('9', 'Org-Wide Health Sweep', org_health_sweep),
-        ('12', 'Recent Reboots', recent_reboots))),
+        ('12', 'Recent Reboots', recent_reboots),
+        ('13', 'BGP Neighbor Status', bgp_neighbor_status))),
     ('COMPLIANCE AND REPORTING', (
         ('8', 'Config Drift Check (Site Variables)', config_drift_check),
         ('10', 'Org Audit Log (Recent Changes)', org_audit_log),
@@ -3002,7 +3114,7 @@ MENU = (
 # Options that print the API CALLS footer (see print_api_calls()).
 COUNTED_OPTIONS = (ssr_health_snapshot, device_lookup, alarms_and_events, peer_path_status,
                    config_drift_check, org_health_sweep, org_audit_log, firmware_compliance,
-                   recent_reboots)
+                   recent_reboots, bgp_neighbor_status)
 
 
 def print_main_menu():
@@ -3024,7 +3136,7 @@ def print_main_menu():
 
 
 # Mist allows 5,000 API calls per hour per organization by default. Options
-# 4 to 12 report how many calls they used, and warn above API_CALL_WARN (20%
+# 4 to 13 report how many calls they used, and warn above API_CALL_WARN (20%
 # of that hour) so an operator can space out large org-wide scans. Options 1
 # to 3 keep their established output unchanged.
 MIST_HOURLY_LIMIT = 5000
@@ -3032,7 +3144,7 @@ API_CALL_WARN = 1000
 
 
 def print_api_calls(count):
-    """Print the API call footer after options 4 to 12."""
+    """Print the API call footer after options 4 to 13."""
     print(' API CALLS: {}'.format(count))
     if count >= API_CALL_WARN:
         print(' NOTE: this run used about {}% of the Mist limit of {:,} calls per hour.'.format(

@@ -39,6 +39,7 @@ anything**: every request it makes is an HTTPS `GET`.
 | **7** | WAN peer path status | UP / DEGRADED / DOWN for every peer path, with latency, loss, jitter and MOS, per site or org-wide |
 | **9** | Org-wide health sweep | Every site on one screen, worst first: SSRs connected, WAN ports down, peer paths down or degraded and critical alarms. CRITICAL when an SSR is not connected; ATTENTION for any other finding |
 | **12** | Recent reboots | Connected SSRs up for less than a window (default 24 hours), newest boot first with the boot time, plus assigned SSRs that are not reporting at all |
+| **13** | BGP neighbor status | Every BGP neighbor of the SSRs at a site or org-wide, with remote AS, state, uptime, routes and VRF, problems first |
 | **8** | Config drift check | Site variables against a reference site or a baseline file: missing, empty, invalid, placeholder values |
 | **10** | Org audit log | Who changed what and when, org-wide or for one site, over up to 7 days, with a text filter. Shows the change message only, never before/after config |
 | **11** | Firmware compliance | SSR firmware across the org against an exact target (default: the most common version) or a minimum such as `>=6.3.0`, with versions in use and the SSRs that are off target |
@@ -121,6 +122,7 @@ addresses.
    [7] WAN Peer Path Status
    [9] Org-Wide Health Sweep
    [12] Recent Reboots
+   [13] BGP Neighbor Status
  COMPLIANCE AND REPORTING
    [8] Config Drift Check (Site Variables)
    [10] Org Audit Log (Recent Changes)
@@ -174,6 +176,35 @@ addresses.
      ge-0/0/1        DIA-PRIMARY             UP        192.0.2.34/29
      ge-0/0/2        DIA-SECONDARY           DOWN      -
    HEALTH     : ATTENTION - 1 WAN port(s) not up: ge-0/0/2
+```
+</details>
+
+<details>
+<summary><b>Option 13: BGP neighbors, all sites</b></summary>
+
+```text
+ BGP NEIGHBORS | ALL SITES
+ NEIGHBORS: 5  |  ESTABLISHED: 3  |  NOT ESTABLISHED: 1  |  UNKNOWN STATE: 1
+====================================================================================================
+
+ SITE: DAL-BRANCH-02
+ SSR               NEIGHBOR          REMOTE AS   STATE        UPTIME        RX/TX ROUTES   VRF
+ ---------------------------------------------------------------------------------------------------
+ DAL-BR02-SSR1     203.0.113.9       65001       UNKNOWN      -             - / -          default
+
+ SITE: HQ-DATACENTER
+ SSR               NEIGHBOR          REMOTE AS   STATE        UPTIME        RX/TX ROUTES   VRF
+ ---------------------------------------------------------------------------------------------------
+ HQ-DC-SSR-A       192.0.2.33        65001       ACTIVE       -             0 / 0          INTERNET
+ HQ-DC-SSR-A       172.16.0.1        64512       ESTABLISHED  106d 11h 50m  1200 / 40      default
+ HQ-DC-SSR-B       172.16.0.5        64512       ESTABLISHED  106d 11h 48m  1198 / 40      default
+
+ SITE: ATL-BRANCH-01
+ SSR               NEIGHBOR          REMOTE AS   STATE        UPTIME        RX/TX ROUTES   VRF
+ ---------------------------------------------------------------------------------------------------
+ ATL-BR01-SSR1     10.20.1.254       65020       ESTABLISHED  1h 28m        12 / 3         CORP
+
+ ESTABLISHED is healthy; any other state is a problem. UNKNOWN = Mist sent no state.
 ```
 </details>
 
@@ -287,9 +318,9 @@ computer. Existing files are never overwritten.
 
 | Endpoint (all `GET`) | Options |
 |---|---|
-| `/api/v1/orgs/{org_id}/sites` | 1-12 |
-| `/api/v1/orgs/{org_id}/inventory?type=gateway` | 1-12 |
-| `/api/v1/orgs/{org_id}/stats/devices?type=gateway&fields=*` | 1-12 |
+| `/api/v1/orgs/{org_id}/sites` | 1-13 |
+| `/api/v1/orgs/{org_id}/inventory?type=gateway` | 1-13 |
+| `/api/v1/orgs/{org_id}/stats/devices?type=gateway&fields=*` | 1-13 |
 | `/api/v1/sites/{site_id}/setting` | 1, 2, 3, 8 |
 | `/api/v1/orgs/{org_id}/networks` | 3 |
 | `/api/v1/orgs/{org_id}/gatewaytemplates` | 3, 5 |
@@ -299,6 +330,7 @@ computer. Existing files are never overwritten.
 | `/api/v1/sites/{site_id}/devices/events/search` | 6 |
 | `/api/v1/orgs/{org_id}/stats/vpn_peers/search` | 7, 9 |
 | `/api/v1/orgs/{org_id}/alarms/search` | 9 |
+| `/api/v1/orgs/{org_id}/stats/bgp_peers/search` | 13 |
 | `/api/v1/orgs/{org_id}/logs` | 10 |
 
 When Mist rate-limits a request (HTTP 429), the toolkit waits the time Mist asks for (1 to 30 seconds) and
@@ -311,7 +343,7 @@ retried once after 2 seconds. Each retry prints one line, so a pause never looks
  Connection to Mist lost (Timeout), retrying in 2s (retry 1 of 1) ...
 ```
 
-Options 4 to 12 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
+Options 4 to 13 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
 uses 1,000 calls or more (20% of Mist's default limit of 5,000 calls per hour), a note says so, so large
 org-wide scans can be spaced out. Option 9 uses org-level requests only (about five, whatever the number of
 sites), so it is safe to run at the start of every shift.

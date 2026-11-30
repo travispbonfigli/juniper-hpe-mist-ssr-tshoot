@@ -50,7 +50,7 @@ New read-only reports that answer "what changed?" and "is it the WAN or the rout
   or time window.
 - [x] **Firmware compliance (S).** *(option [11], unreleased)* SSR firmware versions across the org, flagged against a target version.
 - [x] **Recent reboots (S).** *(option [12], unreleased)* SSRs with uptime under 24 hours, with last-seen time.
-- [ ] **BGP neighbor status (M).** `GET /api/v1/orgs/{org_id}/stats/bgp_peers/search`: state, uptime and prefixes
+- [x] **BGP neighbor status (M).** *(option [13], unreleased)* `GET /api/v1/orgs/{org_id}/stats/bgp_peers/search`: state, uptime and prefixes
   per SSR.
 - [ ] **WAN port flap history (S).** Port up/down timeline for one site or SSR over a chosen window.
 - [ ] **Ticket summary [T] (S).** Turn the last report into a short block to paste into a ticket.
