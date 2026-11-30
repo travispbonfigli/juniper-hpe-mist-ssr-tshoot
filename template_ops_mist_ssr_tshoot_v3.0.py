@@ -244,6 +244,10 @@ STATUS VALUES
     Site health (Option 9):  CRITICAL / ATTENTION / OK / NO SSR
     Peer path (Option 7):    UP / DEGRADED / DOWN
     Drift result (Option 8): PASS / WARN / FAIL
+    Firmware (Option 11):    COMPLIANT / OLDER / NEWER / UNKNOWN
+    Reboots (Option 12):     REBOOTED / NOT REPORTING / UPTIME UNKNOWN
+    BGP neighbor (Opt. 13):  ESTABLISHED, or IDLE / CONNECT / ACTIVE /
+                             OPEN_SENT / OPEN_CONFIG / UNKNOWN (problems)
 
 SECURITY AND ACCURACY NOTES
     - HTTPS certificate verification remains enabled; redirects disabled.
@@ -537,6 +541,7 @@ def print_table(columns, rows, indent=1, wrap=False):
     widths = [w for _, w in columns[:-1]] + [columns[-1][1] or max(6, WIDTH - used)]
 
     def line(values):
+        """Return one formatted, aligned table row."""
         cells = [clip('-' if v is None or v == '' else v, w).ljust(w)
                  for v, w in zip(values, widths)]
         return (' ' * indent + '  '.join(cells)).rstrip()
@@ -1452,6 +1457,7 @@ def resolve_site_tokens(value, variables):
     if not isinstance(value, str):
         return value
     def replace(match):
+        """Substitute one {{VARIABLE}} with its site value, if known."""
         key = match.group(1)
         if sensitive(key):
             return '[REDACTED]'
@@ -1538,6 +1544,7 @@ def references_network(obj, name, net_id):
     network_keys = ('networks', 'network', 'network_id', 'network_ids',
                     'network_name', 'lan_network', 'lan_networks')
     def matches(value):
+        """True when a config value names this network."""
         if isinstance(value, str):
             return value == name or (bool(net_id) and value == net_id)
         if isinstance(value, list):
@@ -1548,6 +1555,7 @@ def references_network(obj, name, net_id):
             return any(matches(value.get(k)) for k in ('name', 'id', 'network', 'network_id'))
         return False
     def walk(value):
+        """Search nested config dictionaries and lists for the network."""
         if isinstance(value, list):
             return any(walk(item) for item in value)
         if not isinstance(value, dict):
@@ -2164,6 +2172,7 @@ def peer_path_status(client):
                ('LATENCY', 7), ('LOSS', 5), ('JITTER', 6), ('MOS', None)]
 
     def row(p):
+        """Return the table cells for one peer path."""
         return (p.get('router_name') or '-', p.get('port_id') or '-',
                 p.get('peer_router_name') or '-', p.get('peer_port_id') or '-', path_state(p),
                 fmt_number(p.get('latency'), 'ms', 0), fmt_number(p.get('loss'), '%'),
@@ -2307,6 +2316,7 @@ def org_health_sweep(client):
         counts[row['verdict']] = counts.get(row['verdict'], 0) + 1
 
     def problem(row):
+        """True when a site needs attention in the problems-only view."""
         return (row['verdict'] not in ('OK', 'NO SSR') or row['paths_down']
                 or row['paths_degraded'] or row['critical_alarms'])
     shown = [r for r in rows if problem(r)] if problems_only else rows
@@ -2390,6 +2400,7 @@ def recent_reboots(client):
     limit = hours * 3600
 
     def seconds(epoch):
+        """Return a Mist timestamp in seconds (some fields use ms)."""
         value = as_number(epoch)
         return value / 1000.0 if value > 1e11 else value
 
@@ -2841,6 +2852,7 @@ def org_audit_log(client):
     site_names = {str(s['id']): str(s.get('name') or 'UNNAMED SITE').upper() for s in ordered}
 
     def site_of(entry):
+        """Return the site name for an audit entry, or (ORG)."""
         sid = entry.get('site_id')
         return site_names.get(str(sid), 'SITE ' + str(sid)) if sid else '(ORG)'
     rows = []
@@ -2945,6 +2957,7 @@ def firmware_compliance(client):
     goal = version_key(target)
 
     def result(version):
+        """Classify one firmware version against the target."""
         key = version_key(version)
         if not key:
             return 'UNKNOWN'
@@ -2978,6 +2991,7 @@ def firmware_compliance(client):
         by_version[row['firmware']] = by_version.get(row['firmware'], 0) + 1
 
     def mark(version):
+        """Return the VERSIONS IN USE mark for one version."""
         verdict = result('' if version == 'UNKNOWN' else version)
         if verdict == 'COMPLIANT':
             return 'MEETS MINIMUM' if minimum else 'TARGET'
