@@ -1,0 +1,32 @@
+
+====================================================================================================
+ OPTION 11 | FIRMWARE COMPLIANCE
+====================================================================================================
+ Loading organization sites and SSR inventory...
+Target version (exact, or >= for a minimum, e.g. >=6.3.0) [6.3.0-107.r1], Q=cancel: 
+ Using the most common version in this org: 6.3.0-107.r1
+Show [N]on-compliant SSRs only or [A]ll SSRs [N]: 
+
+====================================================================================================
+ FIRMWARE COMPLIANCE | TARGET: 6.3.0-107.r1
+ SSRs: 6  |  COMPLIANT: 3  |  NOT COMPLIANT: 2  |  UNKNOWN VERSION: 1
+====================================================================================================
+
+ VERSIONS IN USE
+ FIRMWARE                        SSRs    SHARE    MARK
+ ---------------------------------------------------------------------------------------------------
+ 6.3.0-107.r1                    3       50%      TARGET
+ 6.2.5-5.r2                      2       33%      OLDER
+ UNKNOWN                         1       17%      UNKNOWN
+
+ SSRs NOT ON THE TARGET
+ SITE                    SSR                   MODEL      FIRMWARE          STATUS         RESULT
+ ---------------------------------------------------------------------------------------------------
+ DAL-BRANCH-02           DAL-BR02-SSR1         SSR120     6.2.5-5.r2        DISCONNECTED   OLDER
+ DEN-BRANCH-04           DEN-BR04-SSR1         SSR120     6.2.5-5.r2        UNKNOWN        OLDER
+ (UNASSIGNED)            TX1022AF0009          SSR120     UNKNOWN           UNKNOWN        UNKNOWN
+
+ UNKNOWN = Mist reported no firmware version; such SSRs never count as compliant.
+====================================================================================================
+ Read-only firmware check complete.
+

@@ -23,6 +23,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   per run.
 - Option 10 shows and exports only each entry's message, admin, site and time. The before/after configuration
   copies in audit entries, which can hold secrets, are never printed or exported.
+- New option `[11] Firmware Compliance` in the COMPLIANCE AND REPORTING group: every SSR's firmware (assigned or
+  not) against a target. Enter accepts the most common version in the org (the tool says so); an exact version or
+  a minimum such as `>=6.3.0` can be typed instead. Versions are compared as numbers (`6.3.0-107.r1` is newer
+  than `6.2.5-14.r2`, and `6.2.10` than `6.2.9`). Prints the versions in use with their share and a TARGET /
+  OLDER / NEWER / MEETS MINIMUM mark, then the SSRs off target sorted by site (or every SSR on request). SSRs
+  with no reported version are UNKNOWN and never count as compliant. Uses the org inventory and gateway stats
+  only (three requests), with the `API CALLS` footer; exportable with `[E]`.
 
 ## [3.0.3] - 2026-11-29
 

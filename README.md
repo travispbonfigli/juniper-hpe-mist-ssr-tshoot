@@ -40,6 +40,7 @@ anything**: every request it makes is an HTTPS `GET`.
 | **9** | Org-wide health sweep | Every site on one screen, worst first: SSRs connected, WAN ports down, peer paths down or degraded and critical alarms. CRITICAL when an SSR is not connected; ATTENTION for any other finding |
 | **8** | Config drift check | Site variables against a reference site or a baseline file: missing, empty, invalid, placeholder values |
 | **10** | Org audit log | Who changed what and when, org-wide or for one site, over up to 7 days, with a text filter. Shows the change message only, never before/after config |
+| **11** | Firmware compliance | SSR firmware across the org against an exact target (default: the most common version) or a minimum such as `>=6.3.0`, with versions in use and the SSRs that are off target |
 | **E** | Export | Save the last report as CSV or JSON for a ticket |
 
 **Built for operators**
@@ -121,6 +122,7 @@ addresses.
  COMPLIANCE AND REPORTING
    [8] Config Drift Check (Site Variables)
    [10] Org Audit Log (Recent Changes)
+   [11] Firmware Compliance
    [E] Export Last Result (CSV / JSON)
 ----------------------------------------------------------------
    [Q] Quit
@@ -197,6 +199,30 @@ addresses.
 </details>
 
 <details>
+<summary><b>Option 11: firmware compliance against the most common version</b></summary>
+
+```text
+ FIRMWARE COMPLIANCE | TARGET: 6.3.0-107.r1
+ SSRs: 6  |  COMPLIANT: 3  |  NOT COMPLIANT: 2  |  UNKNOWN VERSION: 1
+====================================================================================================
+
+ VERSIONS IN USE
+ FIRMWARE                        SSRs    SHARE    MARK
+ ---------------------------------------------------------------------------------------------------
+ 6.3.0-107.r1                    3       50%      TARGET
+ 6.2.5-5.r2                      2       33%      OLDER
+ UNKNOWN                         1       17%      UNKNOWN
+
+ SSRs NOT ON THE TARGET
+ SITE                    SSR                   MODEL      FIRMWARE          STATUS         RESULT
+ ---------------------------------------------------------------------------------------------------
+ DAL-BRANCH-02           DAL-BR02-SSR1         SSR120     6.2.5-5.r2        DISCONNECTED   OLDER
+ DEN-BRANCH-04           DEN-BR04-SSR1         SSR120     6.2.5-5.r2        UNKNOWN        OLDER
+ (UNASSIGNED)            TX1022AF0009          SSR120     UNKNOWN           UNKNOWN        UNKNOWN
+```
+</details>
+
+<details>
 <summary><b>Option 7: WAN peer paths, organization-wide problems only</b></summary>
 
 ```text
@@ -238,9 +264,9 @@ computer. Existing files are never overwritten.
 
 | Endpoint (all `GET`) | Options |
 |---|---|
-| `/api/v1/orgs/{org_id}/sites` | 1-10 |
-| `/api/v1/orgs/{org_id}/inventory?type=gateway` | 1-10 |
-| `/api/v1/orgs/{org_id}/stats/devices?type=gateway&fields=*` | 1-10 |
+| `/api/v1/orgs/{org_id}/sites` | 1-11 |
+| `/api/v1/orgs/{org_id}/inventory?type=gateway` | 1-11 |
+| `/api/v1/orgs/{org_id}/stats/devices?type=gateway&fields=*` | 1-11 |
 | `/api/v1/sites/{site_id}/setting` | 1, 2, 3, 8 |
 | `/api/v1/orgs/{org_id}/networks` | 3 |
 | `/api/v1/orgs/{org_id}/gatewaytemplates` | 3, 5 |
@@ -262,7 +288,7 @@ retried once after 2 seconds. Each retry prints one line, so a pause never looks
  Connection to Mist lost (Timeout), retrying in 2s (retry 1 of 1) ...
 ```
 
-Options 4 to 10 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
+Options 4 to 11 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
 uses 1,000 calls or more (20% of Mist's default limit of 5,000 calls per hour), a note says so, so large
 org-wide scans can be spaced out. Option 9 uses org-level requests only (about five, whatever the number of
 sites), so it is safe to run at the start of every shift.

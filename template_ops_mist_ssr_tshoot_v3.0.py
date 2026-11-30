@@ -153,6 +153,12 @@ MENU OPTIONS
         with an optional text filter. Newest first. Only each entry's
         message is shown; before/after configuration is never printed.
 
+    [11] FIRMWARE COMPLIANCE
+        Every SSR's firmware against a target: an exact version (Enter =
+        the most common one in the org) or a minimum such as >=6.3.0.
+        Shows versions in use with their share, then the SSRs that are
+        OLDER, NEWER or UNKNOWN (or every SSR on request).
+
     [E] EXPORT LAST RESULT (CSV / JSON)
         Save the most recent report to a CSV or JSON file in the current
         directory for a ticket. Existing files are never overwritten;
@@ -186,14 +192,16 @@ HOW THE DATA FLOWS
                 target site's settings -> check -> print summary + detail.
     Option 10-> window + sites + SSR inventory -> pick site or all ->
                 page through the org audit log -> filter -> print.
+    Option 11-> sites + merged gateway inventory/stats -> target version
+                -> compare version numbers -> print summary and SSRs.
     Export   -> write the stored rows of the last report to CSV or JSON.
 
 MIST ENDPOINTS USED (ALL READ-ONLY HTTP GET)
     Endpoint                                               Used by option
     -----------------------------------------------------  --------------
-    GET /api/v1/orgs/{org_id}/sites                         1-10
-    GET /api/v1/orgs/{org_id}/inventory?type=gateway        1-10
-    GET /api/v1/orgs/{org_id}/stats/devices?type=gateway    1-10
+    GET /api/v1/orgs/{org_id}/sites                         1-11
+    GET /api/v1/orgs/{org_id}/inventory?type=gateway        1-11
+    GET /api/v1/orgs/{org_id}/stats/devices?type=gateway    1-11
         &fields=*
     GET /api/v1/sites/{site_id}/setting                     1, 2, 3, 8
     GET /api/v1/orgs/{org_id}/networks                      3
@@ -252,6 +260,7 @@ SOURCE LAYOUT (matches the SECTION banners in this file)
     L2. Option 9: org-wide health sweep
     M. Option 8: config drift check
     M2. Option 10: org audit log (recent changes)
+    M3. Option 11: firmware compliance
     N. Export last result to CSV or JSON
     O. Main menu and program entry point
 
@@ -279,6 +288,10 @@ CHANGELOG
            of up to 7 days, all sites or one, with a text filter. Shows
            only the message; before/after configuration is never shown.
          - pick_site() gains blank_all (Enter = all sites) for Option 10.
+         - NEW [11] Firmware compliance: SSR firmware across the org
+           against an exact target (default: the most common version) or
+           a minimum (>=6.3.0), compared as version numbers. SSRs with no
+           reported version are UNKNOWN, never compliant.
 
     3.0.3  2026-11-29  Travis Bonfigli
          - HTTP 429 (rate limit): the retry now waits the time Mist asks for
@@ -406,7 +419,7 @@ except ImportError:
 # SENSITIVE: Upper-case keywords. Any site variable whose NAME contains one
 #            of them is masked on screen and skipped by reverse-IP search.
 #            Add a keyword here to protect another class of variable.
-# Also here: report width and thresholds for Options 4-10, timestamp and
+# Also here: report width and thresholds for Options 4-11, timestamp and
 # table formatting helpers, and record_result() which stores the last
 # report for export.
 # ----------------------------------------------------------------------------
@@ -438,7 +451,7 @@ def display(value):
     return str(value)
 
 # ---------------------------------------------------------------------------
-# Report layout and threshold settings (Options 4 to 10)
+# Report layout and threshold settings (Options 4 to 11)
 # ---------------------------------------------------------------------------
 WIDTH = 100                      # Width of every report rule and table.
 EVENT_WINDOW_DEFAULT_HOURS = 24  # Option 6 default look-back window.
@@ -679,7 +692,7 @@ class MistClient(object):
             raise ValueError('MIST_HOST must be an HTTPS origin, e.g. https://api.mist.com')
         self.host = host.rstrip('/')
         self.org = org
-        # HTTP requests sent so far, retries included (shown after options 4-10).
+        # HTTP requests sent so far, retries included (shown after options 4-11).
         self.calls = 0
         # Mist expects 'Authorization: Token <api_token>'. The token lives only
         # in the session headers and is never printed or logged.
@@ -2626,6 +2639,130 @@ def org_audit_log(client):
 
 
 # ============================================================================
+# SECTION M3 | OPTION 11: FIRMWARE COMPLIANCE
+# ============================================================================
+# Menu option [11]. SSR firmware across the whole org, checked against a
+# target: an exact version (default: the most common one) or a minimum
+# written as ">=6.3.0". Uses only the org inventory and gateway statistics
+# (three org-level requests with sites), never one request per site.
+#   version_key()          -> (6, 3, 0, 107, 1) from "6.3.0-107.r1".
+#   firmware_compliance()  -> the interactive option itself.
+# ----------------------------------------------------------------------------
+def version_key(text):
+    """Return a firmware version as a tuple of integers for comparison.
+
+    Every run of digits counts, in order, so "6.3.0-107.r1" becomes
+    (6, 3, 0, 107, 1) and sorts above "6.2.5-14.r2" (6, 2, 5, 14, 2) and
+    above "6.3.0" (6, 3, 0). Returns None when the text holds no digits."""
+    numbers = re.findall(r'\d+', str(text or ''))
+    return tuple(int(n) for n in numbers) if numbers else None
+
+
+def firmware_compliance(client):
+    """Option 11: SSR firmware versions across the org against a target.
+
+    1. Load sites and every gateway (assigned or not) with live stats.
+    2. Ask for the target: an exact version, ">=" plus a minimum version,
+       or Enter for the most common reported version.
+    3. Each SSR is COMPLIANT (equal to the target, or at least the
+       minimum), OLDER, NEWER (exact target only) or UNKNOWN (no version
+       reported, never treated as compliant).
+    4. Print a summary by version, then the non-compliant SSRs (or every
+       SSR on request), sorted by site then SSR name."""
+    title_block('OPTION 11 | FIRMWARE COMPLIANCE')
+    print(' Loading organization sites and SSR inventory...')
+    ordered = load_sites(client)
+    gateways = [d for d in merged_gateways(client) if isinstance(d, dict)]
+    known = {}
+    for dev in gateways:
+        if version_key(dev.get('version')):
+            name = str(dev.get('version')).strip()
+            known[name] = known.get(name, 0) + 1
+    common = (max(known, key=lambda v: (known[v], version_key(v))) if known else '')
+    if not gateways:
+        print(' No SSR was returned for this organization.')
+        return
+    if not common:
+        print(' No SSR reported a firmware version. Enter a target to list them anyway.')
+    prompt = 'Target version (exact, or >= for a minimum, e.g. >=6.3.0){}, Q=cancel: '.format(
+        ' [{}]'.format(common) if common else '')
+    while True:
+        raw = input(prompt).strip()
+        if raw.lower() in ('q', 'quit') or (not raw and not common):
+            return
+        if not raw and common:
+            print(' Using the most common version in this org: {}'.format(common))
+            raw = common
+        minimum = raw.startswith('>=')
+        target = raw[2:].strip() if minimum else raw
+        if version_key(target):
+            break
+        print(' Enter a version such as 6.3.0-107.r1 or >=6.3.0.')
+    show = input('Show [N]on-compliant SSRs only or [A]ll SSRs [N]: ').strip().lower()
+    show_all = show.startswith('a')
+    goal = version_key(target)
+
+    def result(version):
+        key = version_key(version)
+        if not key:
+            return 'UNKNOWN'
+        if minimum:
+            return 'COMPLIANT' if key >= goal else 'OLDER'
+        return 'COMPLIANT' if key == goal else 'OLDER' if key < goal else 'NEWER'
+
+    # --- Step 3: one row per SSR ----------------------------------------------
+    site_names = {str(s['id']): str(s.get('name') or 'UNNAMED SITE').upper() for s in ordered}
+    rows = []
+    for dev in gateways:
+        version = str(dev.get('version') or '').strip() if version_key(dev.get('version')) else ''
+        sid = str(dev.get('site_id') or '')
+        rows.append({'site': site_names.get(sid, 'SITE ' + sid) if sid else '(UNASSIGNED)',
+                     'site_id': sid, 'ssr': device_name(dev),
+                     'serial': str(dev.get('serial') or ''), 'model': str(dev.get('model') or ''),
+                     'firmware': version or 'UNKNOWN', 'status': device_status(dev),
+                     'result': result(version),
+                     'target': ('>= ' if minimum else '') + target})
+    rows.sort(key=lambda r: (r['site'] == '(UNASSIGNED)', r['site'].casefold(),
+                             r['ssr'].casefold(), r['serial']))
+    bad = [r for r in rows if r['result'] != 'COMPLIANT']
+    total = len(rows)
+
+    title_block('FIRMWARE COMPLIANCE | TARGET: {}{}'.format('>= ' if minimum else '', target),
+                'SSRs: {}  |  COMPLIANT: {}  |  NOT COMPLIANT: {}  |  UNKNOWN VERSION: {}'.format(
+                    total, total - len(bad), len([r for r in bad if r['result'] != 'UNKNOWN']),
+                    len([r for r in bad if r['result'] == 'UNKNOWN'])))
+    by_version = {}
+    for row in rows:
+        by_version[row['firmware']] = by_version.get(row['firmware'], 0) + 1
+
+    def mark(version):
+        verdict = result('' if version == 'UNKNOWN' else version)
+        if verdict == 'COMPLIANT':
+            return 'MEETS MINIMUM' if minimum else 'TARGET'
+        return verdict
+    print('\n VERSIONS IN USE')
+    print_table([('FIRMWARE', 30), ('SSRs', 6), ('SHARE', 7), ('MARK', None)],
+                [(v, n, '{:.0f}%'.format(100.0 * n / total), mark(v))
+                 for v, n in sorted(by_version.items(),
+                                    key=lambda item: (item[0] == 'UNKNOWN',
+                                                      [-n for n in (version_key(item[0]) or ())]))])
+    listed = rows if show_all else bad
+    print('\n {}'.format('ALL SSRs' if show_all else 'SSRs NOT ON THE TARGET'))
+    if listed:
+        print_table([('SITE', 22), ('SSR', 20), ('MODEL', 9), ('FIRMWARE', 16), ('STATUS', 13),
+                     ('RESULT', None)],
+                    [(r['site'], r['ssr'], r['model'] or '-', r['firmware'], r['status'],
+                      r['result']) for r in listed])
+    else:
+        print('   Every SSR is on the target firmware.')
+    print('\n UNKNOWN = Mist reported no firmware version; such SSRs never count as compliant.')
+    print('=' * WIDTH)
+    print(' Read-only firmware check complete.\n')
+    record_result('OPTION 11', 'Firmware compliance - target {}{}'.format(
+        '>= ' if minimum else '', target), listed)
+
+
+# ============================================================================
 # SECTION N | EXPORT LAST RESULT TO CSV OR JSON
 # ============================================================================
 # Menu option [E]. Saves the most recent report (any option) to a local file
@@ -2726,12 +2863,13 @@ MENU = (
     ('COMPLIANCE AND REPORTING', (
         ('8', 'Config Drift Check (Site Variables)', config_drift_check),
         ('10', 'Org Audit Log (Recent Changes)', org_audit_log),
+        ('11', 'Firmware Compliance', firmware_compliance),
         ('E', 'Export Last Result (CSV / JSON)', export_last_result))),
 )
 
 # Options that print the API CALLS footer (see print_api_calls()).
 COUNTED_OPTIONS = (ssr_health_snapshot, device_lookup, alarms_and_events, peer_path_status,
-                   config_drift_check, org_health_sweep, org_audit_log)
+                   config_drift_check, org_health_sweep, org_audit_log, firmware_compliance)
 
 
 def print_main_menu():
@@ -2753,7 +2891,7 @@ def print_main_menu():
 
 
 # Mist allows 5,000 API calls per hour per organization by default. Options
-# 4 to 10 report how many calls they used, and warn above API_CALL_WARN (20%
+# 4 to 11 report how many calls they used, and warn above API_CALL_WARN (20%
 # of that hour) so an operator can space out large org-wide scans. Options 1
 # to 3 keep their established output unchanged.
 MIST_HOURLY_LIMIT = 5000
@@ -2761,7 +2899,7 @@ API_CALL_WARN = 1000
 
 
 def print_api_calls(count):
-    """Print the API call footer after options 4 to 10."""
+    """Print the API call footer after options 4 to 11."""
     print(' API CALLS: {}'.format(count))
     if count >= API_CALL_WARN:
         print(' NOTE: this run used about {}% of the Mist limit of {:,} calls per hour.'.format(

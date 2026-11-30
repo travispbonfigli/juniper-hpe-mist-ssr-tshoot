@@ -397,6 +397,73 @@ class AuditLog(unittest.TestCase):
         self.assertEqual(self.logs_calls(api), [])
 
 
+class Firmware(unittest.TestCase):
+    def table(self, out, heading):
+        part = out.split(heading, 1)[1].split('\n\n', 1)[0]
+        return [l.split() for l in part.splitlines()[3:] if l.strip()]
+
+    def test_version_key(self):
+        k = NEW_MOD.version_key
+        self.assertEqual(k('6.3.0-107.r1'), (6, 3, 0, 107, 1))
+        self.assertGreater(k('6.3.0-107.r1'), k('6.2.5-14.r2'))
+        self.assertGreater(k('6.2.10-1.r1'), k('6.2.9-99.r9'))   # numbers, not strings
+        self.assertGreater(k('6.3.0-107.r1'), k('6.3.0'))
+        self.assertGreater(k('6.3.0-14.r2'), k('6.3.0-9.r2'))
+        for bad in ('', None, 'n/a', {}, []):
+            self.assertIsNone(k(bad))
+
+    def test_default_most_common(self):
+        out, api = run(NEW_MOD, 'firmware_compliance', ['', ''])
+        save('opt11_default', out)
+        self.assertIn('[6.3.0-107.r1]', out)
+        self.assertIn('Using the most common version in this org: 6.3.0-107.r1', out)
+        self.assertIn('SSRs: 6  |  COMPLIANT: 3  |  NOT COMPLIANT: 2  |  UNKNOWN VERSION: 1', out)
+        self.assertEqual(self.table(out, 'VERSIONS IN USE'),
+                         [['6.3.0-107.r1', '3', '50%', 'TARGET'], ['6.2.5-5.r2', '2', '33%', 'OLDER'],
+                          ['UNKNOWN', '1', '17%', 'UNKNOWN']])
+        listed = self.table(out, 'SSRs NOT ON THE TARGET')
+        self.assertEqual([l[0] for l in listed], ['DAL-BRANCH-02', 'DEN-BRANCH-04', '(UNASSIGNED)'])
+        self.assertEqual(listed[-1][-1], 'UNKNOWN')          # no version is never compliant
+        self.assertFalse([c for c in api.calls if c[1].startswith('/api/v1/sites/')])
+        self.assertEqual(len(api.calls), 3)
+        self.assertEqual(NEW_MOD.LAST_RESULT['option'], 'OPTION 11')
+        self.assertEqual(len(NEW_MOD.LAST_RESULT['rows']), 3)
+
+    def test_minimum_and_all(self):
+        out, _ = run(NEW_MOD, 'firmware_compliance', ['>=6.2.5', 'a'])
+        save('opt11_minimum_all', out)
+        self.assertIn('TARGET: >= 6.2.5', out)
+        self.assertIn('COMPLIANT: 5  |  NOT COMPLIANT: 0  |  UNKNOWN VERSION: 1', out)
+        self.assertEqual(len(self.table(out, 'ALL SSRs')), 6)
+        self.assertEqual([r['result'] for r in NEW_MOD.LAST_RESULT['rows']].count('COMPLIANT'), 5)
+        out, _ = run(NEW_MOD, 'firmware_compliance', ['>= 6.3', ''])
+        self.assertIn('COMPLIANT: 3  |  NOT COMPLIANT: 2', out)
+
+    def test_exact_newer_and_bad_input(self):
+        out, _ = run(NEW_MOD, 'firmware_compliance', ['latest', '6.2.5-5.r2', ''])
+        self.assertIn('Enter a version such as 6.3.0-107.r1 or >=6.3.0.', out)
+        self.assertEqual(self.table(out, 'VERSIONS IN USE')[0][-1], 'NEWER')
+        self.assertIn('COMPLIANT: 2  |  NOT COMPLIANT: 3', out)
+        out, api = run(NEW_MOD, 'firmware_compliance', ['q'])
+        self.assertNotIn('TARGET:', out)
+
+    def test_no_versions_reported(self):
+        class NoVersions(M.MockMist):
+            def __call__(self, session, url, params=None, **kw):
+                resp = M.MockMist.__call__(self, session, url, params=params, **kw)
+                data = resp.json()
+                if url.endswith('/stats/devices'):
+                    for d in data:
+                        d.pop('version', None)
+                return M.Resp(resp.status_code, data)
+        out, _ = run(NEW_MOD, 'firmware_compliance', [''], NoVersions())
+        self.assertIn('No SSR reported a firmware version.', out)
+        self.assertNotIn('TARGET:', out)                     # Enter cancels: no default
+        out, _ = run(NEW_MOD, 'firmware_compliance', ['6.3.0', ''], NoVersions())
+        self.assertNotIn('Using the most common', out)
+        self.assertIn('COMPLIANT: 0  |  NOT COMPLIANT: 0  |  UNKNOWN VERSION: 6', out)
+
+
 class Drift(unittest.TestCase):
     def test_reference_site(self):
         out, _ = run(NEW_MOD, 'config_drift_check', ['1', 'atl', 'ALL'])
@@ -463,7 +530,8 @@ class Export(unittest.TestCase):
                                           ('OPTION 6', 'alarms_and_events', ['hq', '', '']),
                                           ('OPTION 8', 'config_drift_check', ['1', 'atl', 'ALL']),
                                           ('OPTION 9', 'org_health_sweep', ['a']),
-                                          ('OPTION 10', 'org_audit_log', ['168', '', ''])):
+                                          ('OPTION 10', 'org_audit_log', ['168', '', '']),
+                                          ('OPTION 11', 'firmware_compliance', ['', ''])):
                     run(NEW_MOD, func, inputs)
                     self.assertEqual(NEW_MOD.LAST_RESULT['option'], opt)
                     self.assertTrue(NEW_MOD.LAST_RESULT['rows'])
@@ -741,6 +809,7 @@ class Robustness(unittest.TestCase):
         ('config_drift_check', ['1', '1', 'ALL']),
         ('org_health_sweep', ['a']), ('org_health_sweep', ['p']),
         ('org_audit_log', ['', '', '']), ('org_audit_log', ['168', 'hq', 'a']),
+        ('firmware_compliance', ['', '']), ('firmware_compliance', ['>=6.2', 'a']),
     ]
 
     def attempt(self, func, inputs, api):
@@ -843,6 +912,7 @@ DOC_SCENARIOS = [
     ('opt8_reference', 'config_drift_check', ['1', 'atl', 'ALL']),
     ('opt9_all', 'org_health_sweep', ['a']),
     ('opt10_all', 'org_audit_log', ['', '', '']),
+    ('opt11_default', 'firmware_compliance', ['', '']),
 ]
 
 
