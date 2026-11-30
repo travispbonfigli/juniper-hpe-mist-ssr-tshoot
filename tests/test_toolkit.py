@@ -464,6 +464,82 @@ class Firmware(unittest.TestCase):
         self.assertIn('COMPLIANT: 0  |  NOT COMPLIANT: 0  |  UNKNOWN VERSION: 6', out)
 
 
+class Reboots(unittest.TestCase):
+    class Patched(M.MockMist):
+        """Mock whose gateway stats are overridden per MAC: {mac: {field: value}}."""
+        def __init__(self, changes):
+            M.MockMist.__init__(self)
+            self.changes = changes
+
+        def __call__(self, session, url, params=None, **kw):
+            resp = M.MockMist.__call__(self, session, url, params=params, **kw)
+            data = resp.json()
+            if url.endswith('/orgs/{}/stats/devices'.format(M.ORG)):
+                for d in data:
+                    d.update(self.changes.get(d.get('mac'), {}))
+                extra = self.changes.get('extra')
+                if extra and int(params.get('page', 1)) == 1:
+                    data.append(dict(extra))
+            return M.Resp(resp.status_code, data)
+
+    def section(self, out, heading):
+        part = out.split(heading, 1)[1].split('\n\n', 1)[0]
+        return [l.split() for l in part.splitlines()[3:] if l.strip()]
+
+    def test_default_window(self):
+        out, api = run(NEW_MOD, 'recent_reboots', [''])
+        save('opt12_default', out)
+        self.assertIn('SSRs: 6  |  REBOOTED: 1  |  NOT REPORTING: 2  |  UPTIME UNKNOWN: 0', out)
+        (atl,) = self.section(out, 'REBOOTED IN THE LAST 24h')
+        self.assertEqual(atl[:4], ['ATL-BRANCH-01', 'ATL-BR01-SSR1', '1h', '30m'])
+        self.assertEqual(' '.join(atl[4:6]), NEW_MOD.fmt_time(M.NOW - 34 - 5400))
+        silent = self.section(out, 'NOT REPORTING (')
+        self.assertEqual([l[1] for l in silent], ['DAL-BR02-SSR1', 'DEN-BR04-SSR1'])
+        self.assertIn('(2h 15m ago)', out)
+        self.assertEqual(silent[-1][-1], 'never')
+        self.assertNotIn('TX1022AF0009', out)          # unassigned spare, not connected
+        self.assertEqual(len(api.calls), 3)
+        self.assertFalse([c for c in api.calls if c[1].startswith('/api/v1/sites/')])
+        self.assertEqual([r['finding'] for r in NEW_MOD.LAST_RESULT['rows']],
+                         ['REBOOTED', 'NOT REPORTING', 'NOT REPORTING'])
+
+    def test_exactly_at_window_is_not_a_reboot(self):
+        out, _ = run(NEW_MOD, 'recent_reboots', ['1'], self.Patched({'90ec77000001': {'uptime': 3600}}))
+        self.assertIn('REBOOTED: 0', out)
+        self.assertIn('None. Every connected SSR has been up for at least 1h.', out)
+        out, _ = run(NEW_MOD, 'recent_reboots', ['1'], self.Patched({'90ec77000001': {'uptime': 3599}}))
+        self.assertIn('REBOOTED: 1', out)
+
+    def test_missing_or_invalid_uptime_is_unknown(self):
+        for bad in (None, 0, -5, 'abc', {}):
+            with self.subTest(uptime=bad):
+                out, _ = run(NEW_MOD, 'recent_reboots', [''],
+                             self.Patched({'90ec77000001': {'uptime': bad}}))
+                self.assertIn('REBOOTED: 0  |  NOT REPORTING: 2  |  UPTIME UNKNOWN: 1', out)
+                self.assertIn('UPTIME UNKNOWN (connected, but Mist reported no uptime): '
+                              'ATL-BR01-SSR1', out)
+
+    def test_order_ms_timestamps_and_unassigned(self):
+        changes = {'90ec77000003': {'uptime': 600},
+                   '90ec77000004': {'uptime': 7200, 'last_seen': (M.NOW - 15) * 1000},
+                   'extra': {'id': 'spare', 'mac': '90ec77000010', 'name': 'SPARE-SSR',
+                             'status': 'connected', 'uptime': 120, 'last_seen': M.NOW - 5}}
+        out, _ = run(NEW_MOD, 'recent_reboots', ['48', ], self.Patched(changes))
+        rows = self.section(out, 'REBOOTED IN THE LAST 48h')
+        self.assertEqual([r[1] for r in rows], ['SPARE-SSR', 'HQ-DC-SSR-A', 'ATL-BR01-SSR1',
+                                                'HQ-DC-SSR-B'])
+        self.assertEqual(rows[0][0], '(UNASSIGNED)')
+        hq_b = [r for r in NEW_MOD.LAST_RESULT['rows'] if r['ssr'] == 'HQ-DC-SSR-B'][0]
+        self.assertEqual(hq_b['booted_at'], NEW_MOD.fmt_time(M.NOW - 15 - 7200))
+
+    def test_bad_input_and_cancel(self):
+        out, _ = run(NEW_MOD, 'recent_reboots', ['0', '200', 'x', '2'])
+        self.assertEqual(out.count('Enter a whole number from 1 to 168'), 3)
+        self.assertIn('UP LESS THAN 2h', out)
+        out, api = run(NEW_MOD, 'recent_reboots', ['q'])
+        self.assertEqual(api.calls, [])
+
+
 class Drift(unittest.TestCase):
     def test_reference_site(self):
         out, _ = run(NEW_MOD, 'config_drift_check', ['1', 'atl', 'ALL'])
@@ -531,7 +607,8 @@ class Export(unittest.TestCase):
                                           ('OPTION 8', 'config_drift_check', ['1', 'atl', 'ALL']),
                                           ('OPTION 9', 'org_health_sweep', ['a']),
                                           ('OPTION 10', 'org_audit_log', ['168', '', '']),
-                                          ('OPTION 11', 'firmware_compliance', ['', ''])):
+                                          ('OPTION 11', 'firmware_compliance', ['', '']),
+                                          ('OPTION 12', 'recent_reboots', [''])):
                     run(NEW_MOD, func, inputs)
                     self.assertEqual(NEW_MOD.LAST_RESULT['option'], opt)
                     self.assertTrue(NEW_MOD.LAST_RESULT['rows'])
@@ -810,6 +887,7 @@ class Robustness(unittest.TestCase):
         ('org_health_sweep', ['a']), ('org_health_sweep', ['p']),
         ('org_audit_log', ['', '', '']), ('org_audit_log', ['168', 'hq', 'a']),
         ('firmware_compliance', ['', '']), ('firmware_compliance', ['>=6.2', 'a']),
+        ('recent_reboots', ['']), ('recent_reboots', ['168']),
     ]
 
     def attempt(self, func, inputs, api):
@@ -913,6 +991,7 @@ DOC_SCENARIOS = [
     ('opt9_all', 'org_health_sweep', ['a']),
     ('opt10_all', 'org_audit_log', ['', '', '']),
     ('opt11_default', 'firmware_compliance', ['', '']),
+    ('opt12_default', 'recent_reboots', ['']),
 ]
 
 

@@ -42,7 +42,7 @@ def ifs(*ports):
 
 STATS = [
     {'id': D(1), 'mac': '90ec77000001', 'name': 'ATL-BR01-SSR1', 'site_id': S_ATL, 'status': 'connected',
-     'version': '6.3.0-107.r1', 'uptime': 3564720, 'last_seen': NOW - 34, 'ip': '10.255.1.11',
+     'version': '6.3.0-107.r1', 'uptime': 5400, 'last_seen': NOW - 34, 'ip': '10.255.1.11',
      'cpu_stat': {'idle': 88}, 'memory_stat': {'usage': 47},
      'if_stat': ifs(('ge-0/0/0', 'ISP-A-BROADBAND', True, '203.0.113.10/30'),
                     ('ge-0/0/1', 'ISP-B-LTE', True, '198.51.100.22/29'))},

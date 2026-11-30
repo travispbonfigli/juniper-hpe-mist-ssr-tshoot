@@ -38,6 +38,7 @@ anything**: every request it makes is an HTTPS `GET`.
 | **6** | Alarms and recent events | Unacknowledged alarms by severity and the latest gateway events, for a site or one SSR |
 | **7** | WAN peer path status | UP / DEGRADED / DOWN for every peer path, with latency, loss, jitter and MOS, per site or org-wide |
 | **9** | Org-wide health sweep | Every site on one screen, worst first: SSRs connected, WAN ports down, peer paths down or degraded and critical alarms. CRITICAL when an SSR is not connected; ATTENTION for any other finding |
+| **12** | Recent reboots | Connected SSRs up for less than a window (default 24 hours), newest boot first with the boot time, plus assigned SSRs that are not reporting at all |
 | **8** | Config drift check | Site variables against a reference site or a baseline file: missing, empty, invalid, placeholder values |
 | **10** | Org audit log | Who changed what and when, org-wide or for one site, over up to 7 days, with a text filter. Shows the change message only, never before/after config |
 | **11** | Firmware compliance | SSR firmware across the org against an exact target (default: the most common version) or a minimum such as `>=6.3.0`, with versions in use and the SSRs that are off target |
@@ -119,6 +120,7 @@ addresses.
    [6] Alarms and Recent Events
    [7] WAN Peer Path Status
    [9] Org-Wide Health Sweep
+   [12] Recent Reboots
  COMPLIANCE AND REPORTING
    [8] Config Drift Check (Site Variables)
    [10] Org Audit Log (Recent Changes)
@@ -172,6 +174,27 @@ addresses.
      ge-0/0/1        DIA-PRIMARY             UP        192.0.2.34/29
      ge-0/0/2        DIA-SECONDARY           DOWN      -
    HEALTH     : ATTENTION - 1 WAN port(s) not up: ge-0/0/2
+```
+</details>
+
+<details>
+<summary><b>Option 12: recent reboots, last 24 hours</b></summary>
+
+```text
+ RECENT REBOOTS | UP LESS THAN 24h
+ SSRs: 6  |  REBOOTED: 1  |  NOT REPORTING: 2  |  UPTIME UNKNOWN: 0
+====================================================================================================
+
+ REBOOTED IN THE LAST 24h (most recent first)
+ SITE                SSR                 UPTIME       BOOTED AT            STATUS      FIRMWARE
+ ---------------------------------------------------------------------------------------------------
+ ATL-BRANCH-01       ATL-BR01-SSR1       1h 30m       2026-11-29 11:29:26  CONNECTED   6.3.0-107.r1
+
+ NOT REPORTING (cannot report uptime; may be down or still booting)
+ SITE              SSR               STATUS        FIRMWARE        LAST SEEN
+ ---------------------------------------------------------------------------------------------------
+ DAL-BRANCH-02     DAL-BR02-SSR1     DISCONNECTED  6.2.5-5.r2      2026-11-29 10:45:00 (2h 15m ago)
+ DEN-BRANCH-04     DEN-BR04-SSR1     UNKNOWN       6.2.5-5.r2      never
 ```
 </details>
 
@@ -264,9 +287,9 @@ computer. Existing files are never overwritten.
 
 | Endpoint (all `GET`) | Options |
 |---|---|
-| `/api/v1/orgs/{org_id}/sites` | 1-11 |
-| `/api/v1/orgs/{org_id}/inventory?type=gateway` | 1-11 |
-| `/api/v1/orgs/{org_id}/stats/devices?type=gateway&fields=*` | 1-11 |
+| `/api/v1/orgs/{org_id}/sites` | 1-12 |
+| `/api/v1/orgs/{org_id}/inventory?type=gateway` | 1-12 |
+| `/api/v1/orgs/{org_id}/stats/devices?type=gateway&fields=*` | 1-12 |
 | `/api/v1/sites/{site_id}/setting` | 1, 2, 3, 8 |
 | `/api/v1/orgs/{org_id}/networks` | 3 |
 | `/api/v1/orgs/{org_id}/gatewaytemplates` | 3, 5 |
@@ -288,7 +311,7 @@ retried once after 2 seconds. Each retry prints one line, so a pause never looks
  Connection to Mist lost (Timeout), retrying in 2s (retry 1 of 1) ...
 ```
 
-Options 4 to 11 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
+Options 4 to 12 end with `API CALLS: n`, the number of requests that run sent (retries included). When one run
 uses 1,000 calls or more (20% of Mist's default limit of 5,000 calls per hour), a note says so, so large
 org-wide scans can be spaced out. Option 9 uses org-level requests only (about five, whatever the number of
 sites), so it is safe to run at the start of every shift.

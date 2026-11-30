@@ -30,6 +30,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   OLDER / NEWER / MEETS MINIMUM mark, then the SSRs off target sorted by site (or every SSR on request). SSRs
   with no reported version are UNKNOWN and never count as compliant. Uses the org inventory and gateway stats
   only (three requests), with the `API CALLS` footer; exportable with `[E]`.
+- New option `[12] Recent Reboots` in the SSR HEALTH AND STATUS group: connected SSRs whose uptime is below a
+  window (Enter = 24 hours, 1 to 168), most recent boot first, with UPTIME, BOOTED AT (last seen minus uptime),
+  STATUS and FIRMWARE. Assigned SSRs that are not connected cannot report uptime, so they are listed separately as
+  NOT REPORTING with their last-seen time. Missing, zero or invalid uptime is UPTIME UNKNOWN, never a reboot, and
+  an uptime exactly equal to the window does not count. Org-level requests only (three), with the `API CALLS`
+  footer; exportable with `[E]`.
 
 ## [3.0.3] - 2026-11-29
 

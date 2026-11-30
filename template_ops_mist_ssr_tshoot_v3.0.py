@@ -140,6 +140,12 @@ MENU OPTIONS
         problem sites only. Uses org-level requests only (five, plus
         extra pages for very large results), however many sites exist.
 
+    [12] RECENT REBOOTS
+        Connected SSRs up for less than a window (default 24 hours, up to
+        7 days), most recent boot first, with BOOTED AT (last seen minus
+        uptime), status and firmware. Assigned SSRs that are not
+        reporting are listed separately with their last-seen time.
+
     COMPLIANCE AND REPORTING
     [8] CONFIG DRIFT CHECK (SITE VARIABLES)
         Compare one site or ALL sites against a baseline: a known-good
@@ -190,6 +196,8 @@ HOW THE DATA FLOWS
                 org alarm search -> count per site -> print worst first.
     Option 8 -> baseline (reference site settings or JSON file) -> GET each
                 target site's settings -> check -> print summary + detail.
+    Option 12-> window + sites + merged gateway inventory/stats -> compare
+                uptime with the window -> print reboots and silent SSRs.
     Option 10-> window + sites + SSR inventory -> pick site or all ->
                 page through the org audit log -> filter -> print.
     Option 11-> sites + merged gateway inventory/stats -> target version
@@ -199,9 +207,9 @@ HOW THE DATA FLOWS
 MIST ENDPOINTS USED (ALL READ-ONLY HTTP GET)
     Endpoint                                               Used by option
     -----------------------------------------------------  --------------
-    GET /api/v1/orgs/{org_id}/sites                         1-11
-    GET /api/v1/orgs/{org_id}/inventory?type=gateway        1-11
-    GET /api/v1/orgs/{org_id}/stats/devices?type=gateway    1-11
+    GET /api/v1/orgs/{org_id}/sites                         1-12
+    GET /api/v1/orgs/{org_id}/inventory?type=gateway        1-12
+    GET /api/v1/orgs/{org_id}/stats/devices?type=gateway    1-12
         &fields=*
     GET /api/v1/sites/{site_id}/setting                     1, 2, 3, 8
     GET /api/v1/orgs/{org_id}/networks                      3
@@ -258,6 +266,7 @@ SOURCE LAYOUT (matches the SECTION banners in this file)
     K. Option 6: alarms and recent events
     L. Option 7: WAN peer path status
     L2. Option 9: org-wide health sweep
+    L3. Option 12: recent reboots
     M. Option 8: config drift check
     M2. Option 10: org audit log (recent changes)
     M3. Option 11: firmware compliance
@@ -292,6 +301,9 @@ CHANGELOG
            against an exact target (default: the most common version) or
            a minimum (>=6.3.0), compared as version numbers. SSRs with no
            reported version are UNKNOWN, never compliant.
+         - NEW [12] Recent reboots: connected SSRs up for less than a
+           window (default 24h), newest boot first, plus assigned SSRs not
+           reporting. Missing uptime is UNKNOWN, never a reboot.
 
     3.0.3  2026-11-29  Travis Bonfigli
          - HTTP 429 (rate limit): the retry now waits the time Mist asks for
@@ -419,7 +431,7 @@ except ImportError:
 # SENSITIVE: Upper-case keywords. Any site variable whose NAME contains one
 #            of them is masked on screen and skipped by reverse-IP search.
 #            Add a keyword here to protect another class of variable.
-# Also here: report width and thresholds for Options 4-11, timestamp and
+# Also here: report width and thresholds for Options 4-12, timestamp and
 # table formatting helpers, and record_result() which stores the last
 # report for export.
 # ----------------------------------------------------------------------------
@@ -451,7 +463,7 @@ def display(value):
     return str(value)
 
 # ---------------------------------------------------------------------------
-# Report layout and threshold settings (Options 4 to 11)
+# Report layout and threshold settings (Options 4 to 12)
 # ---------------------------------------------------------------------------
 WIDTH = 100                      # Width of every report rule and table.
 EVENT_WINDOW_DEFAULT_HOURS = 24  # Option 6 default look-back window.
@@ -692,7 +704,7 @@ class MistClient(object):
             raise ValueError('MIST_HOST must be an HTTPS origin, e.g. https://api.mist.com')
         self.host = host.rstrip('/')
         self.org = org
-        # HTTP requests sent so far, retries included (shown after options 4-11).
+        # HTTP requests sent so far, retries included (shown after options 4-12).
         self.calls = 0
         # Mist expects 'Authorization: Token <api_token>'. The token lives only
         # in the session headers and is never printed or logged.
@@ -2315,6 +2327,125 @@ def org_health_sweep(client):
 
 
 # ============================================================================
+# SECTION L3 | OPTION 12: RECENT REBOOTS
+# ============================================================================
+# Menu option [12]. "Did an SSR restart overnight?": connected SSRs whose
+# uptime is shorter than a window (default 24 hours), most recent boot
+# first, plus assigned SSRs that are not reporting at all, so a router
+# that went down and stayed down is not missed. Uses the org gateway
+# statistics only (three org-level requests with sites and inventory).
+#   ask_window()     -> window in hours for this option.
+#   recent_reboots() -> the interactive option itself.
+# ----------------------------------------------------------------------------
+REBOOT_WINDOW_DEFAULT_HOURS = 24
+
+
+def ask_window():
+    """Prompt for the Option 12 window; return hours, or None to cancel."""
+    prompt = 'Show SSRs up for less than how many hours (1-{}) [{}]: '.format(
+        EVENT_WINDOW_MAX_HOURS, REBOOT_WINDOW_DEFAULT_HOURS)
+    while True:
+        raw = input(prompt).strip().lower()
+        if not raw:
+            return REBOOT_WINDOW_DEFAULT_HOURS
+        if raw in ('q', 'quit'):
+            return None
+        if raw.isdigit() and 1 <= int(raw) <= EVENT_WINDOW_MAX_HOURS:
+            return int(raw)
+        print(' Enter a whole number from 1 to {}, or Q to cancel.'.format(EVENT_WINDOW_MAX_HOURS))
+
+
+def recent_reboots(client):
+    """Option 12: SSRs that restarted within a window, and SSRs not reporting.
+
+    1. Ask for the window (Enter = 24 hours, 1 to 168).
+    2. Load sites and every gateway with live stats (org level only).
+    3. A connected SSR with an uptime below the window is a reboot; BOOTED
+       AT is last_seen minus uptime. Missing, zero or invalid uptime is
+       UPTIME UNKNOWN and never a reboot. Assigned SSRs that are not
+       connected are listed as NOT REPORTING with their last-seen time
+       (unassigned spares are left out: they never report)."""
+    title_block('OPTION 12 | RECENT REBOOTS')
+    hours = ask_window()
+    if hours is None:
+        return
+    print(' Loading organization sites and SSR inventory...')
+    ordered = load_sites(client)
+    gateways = [d for d in merged_gateways(client) if isinstance(d, dict)]
+    site_names = {str(s['id']): str(s.get('name') or 'UNNAMED SITE').upper() for s in ordered}
+    now = time.time()
+    limit = hours * 3600
+
+    def seconds(epoch):
+        value = as_number(epoch)
+        return value / 1000.0 if value > 1e11 else value
+
+    rebooted, silent, unknown = [], [], []
+    for dev in gateways:
+        sid = str(dev.get('site_id') or '')
+        last = seconds(dev.get('last_seen'))
+        row = {'site': site_names.get(sid, 'SITE ' + sid) if sid else '(UNASSIGNED)',
+               'site_id': sid, 'ssr': device_name(dev), 'serial': str(dev.get('serial') or ''),
+               'status': device_status(dev), 'firmware': str(dev.get('version') or ''),
+               'uptime': '', 'booted_at': '',
+               'last_seen': fmt_time(last) if last > 0 else '', 'finding': ''}
+        if row['status'] not in ('CONNECTED', 'ONLINE'):
+            if sid:
+                row['finding'] = 'NOT REPORTING'
+                row['sort'] = -last
+                row['seen'] = last
+                silent.append(row)
+            continue
+        uptime = as_number(dev.get('uptime'))
+        if uptime <= 0:
+            row['finding'] = 'UPTIME UNKNOWN'
+            unknown.append(row)
+            continue
+        if uptime < limit:
+            booted = (last if last > 0 else now) - uptime
+            row.update({'uptime': fmt_duration(uptime), 'booted_at': fmt_time(booted),
+                        'finding': 'REBOOTED', 'sort': -booted})
+            rebooted.append(row)
+    rebooted.sort(key=lambda r: (r['sort'], r['site'].casefold(), r['ssr'].casefold()))
+    silent.sort(key=lambda r: (r['sort'], r['site'].casefold(), r['ssr'].casefold()))
+    unknown.sort(key=lambda r: (r['site'] == '(UNASSIGNED)', r['site'].casefold(),
+                                r['ssr'].casefold()))
+    for row in rebooted + silent:
+        del row['sort']
+
+    title_block('RECENT REBOOTS | UP LESS THAN {}h'.format(hours),
+                'SSRs: {}  |  REBOOTED: {}  |  NOT REPORTING: {}  |  UPTIME UNKNOWN: {}'.format(
+                    len(gateways), len(rebooted), len(silent), len(unknown)))
+    print('\n REBOOTED IN THE LAST {}h (most recent first)'.format(hours))
+    if rebooted:
+        print_table([('SITE', 18), ('SSR', 18), ('UPTIME', 11), ('BOOTED AT', 19), ('STATUS', 10),
+                     ('FIRMWARE', None)],
+                    [(r['site'], r['ssr'], r['uptime'], r['booted_at'], r['status'],
+                      r['firmware']) for r in rebooted])
+    else:
+        print('   None. Every connected SSR has been up for at least {}h.'.format(hours))
+    print('\n NOT REPORTING (cannot report uptime; may be down or still booting)')
+    if silent:
+        print_table([('SITE', 16), ('SSR', 16), ('STATUS', 12), ('FIRMWARE', 14),
+                     ('LAST SEEN', None)],
+                    [(r['site'], r['ssr'], r['status'], r['firmware'],
+                      fmt_time(r['seen'], with_age=True) if r['seen'] > 0 else 'never')
+                     for r in silent], wrap=True)
+    else:
+        print('   None. Every assigned SSR is connected.')
+    if unknown:
+        print('\n UPTIME UNKNOWN (connected, but Mist reported no uptime): {}'.format(
+            ', '.join(r['ssr'] for r in unknown)))
+    print('\n BOOTED AT = last seen minus uptime. Unassigned SSRs are listed only if connected.')
+    print('=' * WIDTH)
+    print(' Times shown in {}. Read-only reboot check complete.\n'.format(local_zone()))
+    for row in silent:
+        del row['seen']
+    record_result('OPTION 12', 'Recent reboots - up less than {}h'.format(hours),
+                  rebooted + silent + unknown)
+
+
+# ============================================================================
 # SECTION M | OPTION 8: CONFIG DRIFT CHECK (SITE VARIABLES)
 # ============================================================================
 # Menu option [8]. Compares site variables against a baseline and flags
@@ -2859,7 +2990,8 @@ MENU = (
         ('5', 'Device Lookup (Serial / MAC / Hostname)', device_lookup),
         ('6', 'Alarms and Recent Events', alarms_and_events),
         ('7', 'WAN Peer Path Status', peer_path_status),
-        ('9', 'Org-Wide Health Sweep', org_health_sweep))),
+        ('9', 'Org-Wide Health Sweep', org_health_sweep),
+        ('12', 'Recent Reboots', recent_reboots))),
     ('COMPLIANCE AND REPORTING', (
         ('8', 'Config Drift Check (Site Variables)', config_drift_check),
         ('10', 'Org Audit Log (Recent Changes)', org_audit_log),
@@ -2869,7 +3001,8 @@ MENU = (
 
 # Options that print the API CALLS footer (see print_api_calls()).
 COUNTED_OPTIONS = (ssr_health_snapshot, device_lookup, alarms_and_events, peer_path_status,
-                   config_drift_check, org_health_sweep, org_audit_log, firmware_compliance)
+                   config_drift_check, org_health_sweep, org_audit_log, firmware_compliance,
+                   recent_reboots)
 
 
 def print_main_menu():
@@ -2891,7 +3024,7 @@ def print_main_menu():
 
 
 # Mist allows 5,000 API calls per hour per organization by default. Options
-# 4 to 11 report how many calls they used, and warn above API_CALL_WARN (20%
+# 4 to 12 report how many calls they used, and warn above API_CALL_WARN (20%
 # of that hour) so an operator can space out large org-wide scans. Options 1
 # to 3 keep their established output unchanged.
 MIST_HOURLY_LIMIT = 5000
@@ -2899,7 +3032,7 @@ API_CALL_WARN = 1000
 
 
 def print_api_calls(count):
-    """Print the API call footer after options 4 to 11."""
+    """Print the API call footer after options 4 to 12."""
     print(' API CALLS: {}'.format(count))
     if count >= API_CALL_WARN:
         print(' NOTE: this run used about {}% of the Mist limit of {:,} calls per hour.'.format(

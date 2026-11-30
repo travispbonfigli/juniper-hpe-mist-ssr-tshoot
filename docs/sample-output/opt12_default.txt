@@ -1,0 +1,27 @@
+
+====================================================================================================
+ OPTION 12 | RECENT REBOOTS
+====================================================================================================
+Show SSRs up for less than how many hours (1-168) [24]: 
+ Loading organization sites and SSR inventory...
+
+====================================================================================================
+ RECENT REBOOTS | UP LESS THAN 24h
+ SSRs: 6  |  REBOOTED: 1  |  NOT REPORTING: 2  |  UPTIME UNKNOWN: 0
+====================================================================================================
+
+ REBOOTED IN THE LAST 24h (most recent first)
+ SITE                SSR                 UPTIME       BOOTED AT            STATUS      FIRMWARE
+ ---------------------------------------------------------------------------------------------------
+ ATL-BRANCH-01       ATL-BR01-SSR1       1h 30m       2026-11-29 11:29:26  CONNECTED   6.3.0-107.r1
+
+ NOT REPORTING (cannot report uptime; may be down or still booting)
+ SITE              SSR               STATUS        FIRMWARE        LAST SEEN
+ ---------------------------------------------------------------------------------------------------
+ DAL-BRANCH-02     DAL-BR02-SSR1     DISCONNECTED  6.2.5-5.r2      2026-11-29 10:45:00 (2h 15m ago)
+ DEN-BRANCH-04     DEN-BR04-SSR1     UNKNOWN       6.2.5-5.r2      never
+
+ BOOTED AT = last seen minus uptime. Unassigned SSRs are listed only if connected.
+====================================================================================================
+ Times shown in UTC. Read-only reboot check complete.
+

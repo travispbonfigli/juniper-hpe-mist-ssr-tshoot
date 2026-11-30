@@ -49,7 +49,7 @@ New read-only reports that answer "what changed?" and "is it the WAN or the rout
 - [x] **Org audit log (M).** *(option [10], unreleased)* `GET /api/v1/orgs/{org_id}/logs`: who changed what and when, filtered by site, device
   or time window.
 - [x] **Firmware compliance (S).** *(option [11], unreleased)* SSR firmware versions across the org, flagged against a target version.
-- [ ] **Recent reboots (S).** SSRs with uptime under 24 hours, with last-seen time.
+- [x] **Recent reboots (S).** *(option [12], unreleased)* SSRs with uptime under 24 hours, with last-seen time.
 - [ ] **BGP neighbor status (M).** `GET /api/v1/orgs/{org_id}/stats/bgp_peers/search`: state, uptime and prefixes
   per SSR.
 - [ ] **WAN port flap history (S).** Port up/down timeline for one site or SSR over a chosen window.
